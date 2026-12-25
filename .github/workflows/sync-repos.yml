@@ -1,0 +1,104 @@
+name: Sync mirrors
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-repos-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync mirrors
+    # This workflow file is also mirrored into the backend mirror repo; only run
+    # in the main monorepo so mirrors never push back.
+    if: github.repository == 'Shri7ul/BD-Quickmart-'
+    runs-on: ubuntu-latest
+    env:
+      SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+    steps:
+      - name: Check SYNC_TOKEN secret
+        run: |
+          if [ -z "${SYNC_TOKEN:-}" ]; then
+            echo "::error::SYNC_TOKEN secret is not configured. Add it under Settings -> Secrets and variables -> Actions (fine-grained PAT with Contents: read and write on the 4 mirror repos). See docs/development/REPO_SYNC.md."
+            exit 1
+          fi
+
+      - name: Checkout main (full history)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install sync tooling
+        run: |
+          set -euo pipefail
+          if [ ! -x "$(git --exec-path)/git-subtree" ] && ! command -v git-subtree >/dev/null 2>&1; then
+            echo "Installing git-subtree"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq git-subtree
+          fi
+          if ! git filter-repo --version >/dev/null 2>&1; then
+            echo "Installing git-filter-repo"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq git-filter-repo || {
+              sudo curl -fsSL https://raw.githubusercontent.com/newren/git-filter-repo/main/git-filter-repo -o /usr/local/bin/git-filter-repo
+              sudo chmod +x /usr/local/bin/git-filter-repo
+            }
+          fi
+          git filter-repo --version >/dev/null 2>&1 || { echo "::error::git-filter-repo is not available"; exit 1; }
+
+      - name: Detect changed areas
+        id: changes
+        run: |
+          set -euo pipefail
+          customer=false; rider=false; admin=false; backend=false; all=false
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            all=true
+          else
+            before='${{ github.event.before }}'
+            after="${GITHUB_SHA}"
+            if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${before}^{commit}" 2>/dev/null; then
+              all=true
+            else
+              while IFS= read -r f; do
+                [ -z "$f" ] && continue
+                case "$f" in
+                  customer-app/*) customer=true ;;
+                  rider-app/*) rider=true ;;
+                  admin-web/*) admin=true ;;
+                  *) backend=true ;;
+                esac
+              done < <(git diff --name-only "$before" "$after")
+            fi
+          fi
+          if [ "$all" = "true" ]; then
+            customer=true; rider=true; admin=true; backend=true
+          fi
+          echo "customer=$customer" >> "$GITHUB_OUTPUT"
+          echo "rider=$rider" >> "$GITHUB_OUTPUT"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "Changed areas: customer=$customer rider=$rider admin=$admin backend=$backend"
+
+      - name: Sync customer-app -> BD-QuickMart-Customer
+        if: steps.changes.outputs.customer == 'true'
+        run: bash scripts/sync-repos.sh --only customer
+
+      - name: Sync rider-app -> BD-QuickMart-Rider
+        if: steps.changes.outputs.rider == 'true'
+        run: bash scripts/sync-repos.sh --only rider
+
+      - name: Sync admin-web -> BD-QuickMart-Admin
+        if: steps.changes.outputs.admin == 'true'
+        run: bash scripts/sync-repos.sh --only admin
+
+      - name: Sync backend mirror -> BD-Quickmart-Backend
+        if: steps.changes.outputs.backend == 'true'
+        run: bash scripts/sync-repos.sh --only backend
