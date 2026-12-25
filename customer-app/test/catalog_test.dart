@@ -8,6 +8,8 @@ import 'package:customer_app/features/cart/state/cart_controller.dart';
 import 'package:customer_app/features/catalog/data/catalog_api.dart';
 import 'package:customer_app/features/catalog/domain/catalog_models.dart';
 import 'package:customer_app/features/home/presentation/home_screen.dart';
+import 'package:customer_app/features/wishlist/data/wishlist_api.dart';
+import 'package:customer_app/features/wishlist/state/wishlist_controller.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +116,9 @@ void main() {
         providers: [
           Provider<ApiClient>.value(value: api),
           ChangeNotifierProvider<CartController>.value(value: cart),
+          ChangeNotifierProvider<WishlistController>.value(
+            value: WishlistController(WishlistApi(api)),
+          ),
         ],
         child: const HomeScreen(),
       ),
@@ -144,6 +149,9 @@ void main() {
         providers: [
           Provider<ApiClient>.value(value: api),
           ChangeNotifierProvider<CartController>.value(value: cart),
+          ChangeNotifierProvider<WishlistController>.value(
+            value: WishlistController(WishlistApi(api)),
+          ),
         ],
         child: const HomeScreen(),
       ),

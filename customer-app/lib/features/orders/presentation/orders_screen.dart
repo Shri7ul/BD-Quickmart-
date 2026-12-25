@@ -12,7 +12,9 @@ import '../../../core/widgets/customer_nav.dart';
 import '../data/order_api.dart';
 import '../domain/order_models.dart';
 
-/// Order history. Pull-to-refresh loads the authoritative backend list.
+String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
+
+/// Order history with bounded, paginated loading and a reorder shortcut.
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
 
@@ -24,6 +26,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
   late final OrderApi _api;
   List<OrderModel> _orders = const [];
   bool _loading = true;
+  bool _loadingMore = false;
+  int _page = 0;
+  bool _hasMore = false;
   String? _error;
 
   @override
@@ -34,18 +39,41 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final orders = await _api.orders();
+      final page = await _api.ordersPage(page: 0, size: 10);
       if (!mounted) return;
       setState(() {
-        _orders = orders;
-        _error = null;
+        _orders = page.content;
+        _page = 0;
+        _hasMore = !page.last;
       });
     } on Object catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final int next = _page + 1;
+      final OrderPageModel page = await _api.ordersPage(page: next, size: 10);
+      if (!mounted) return;
+      setState(() {
+        _orders = [..._orders, ...page.content];
+        _page = next;
+        _hasMore = !page.last;
+      });
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -63,7 +91,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: Text(_error!, style: const TextStyle(color: AppTheme.error)),
-                    )
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: ElevatedButton(onPressed: _load, child: const Text('Retry')),
+                    ),
                   ])
                 : _orders.isEmpty
                     ? ListView(children: [
@@ -73,28 +105,56 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         )
                       ])
                     : ListView.builder(
-                        itemCount: _orders.length,
+                        itemCount: _orders.length + (_hasMore ? 1 : 0),
                         itemBuilder: (context, index) {
-                          final order = _orders[index];
+                          if (index == _orders.length) {
+                            return Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: OutlinedButton(
+                                onPressed: _loadingMore ? null : _loadMore,
+                                child: _loadingMore
+                                    ? const SizedBox.square(
+                                        dimension: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Text('Load more'),
+                              ),
+                            );
+                          }
+                          final OrderModel order = _orders[index];
                           return Card(
-                            child: ListTile(
-                              title: Text('Order ${order.publicId.substring(0, 8)}'),
-                              subtitle: Text(
-                                '${order.items.length} item(s) · '
-                                '${order.createdAt.toLocal()}',
-                              ),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text('৳${order.totalAmount.toStringAsFixed(2)}',
-                                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                                  Text(order.status.replaceAll('_', ' '),
-                                      style: const TextStyle(
-                                          fontSize: 11, color: AppTheme.primary)),
-                                ],
-                              ),
-                              onTap: () => context.go('${AppRoutes.orders}/${order.publicId}'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ListTile(
+                                  title: Text('Order ${_shortId(order.publicId)}'),
+                                  subtitle: Text(
+                                    '${order.items.length} item(s) · ${order.formattedCreatedAt}',
+                                  ),
+                                  trailing: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text('৳${order.totalAmount.toStringAsFixed(2)}',
+                                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      Text(order.status.replaceAll('_', ' '),
+                                          style: const TextStyle(
+                                              fontSize: 11, color: AppTheme.primary)),
+                                    ],
+                                  ),
+                                  onTap: () =>
+                                      context.go('${AppRoutes.orders}/${order.publicId}'),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                                  child: TextButton.icon(
+                                    onPressed: () => context.go(
+                                        '${AppRoutes.orders}/${order.publicId}/reorder'),
+                                    icon: const Icon(Icons.replay, size: 16),
+                                    label: const Text('Reorder'),
+                                  ),
+                                ),
+                              ],
                             ),
                           );
                         },
@@ -140,7 +200,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   Future<void> _poll() async {
     try {
-      final order = await _api.order(widget.publicId);
+      final OrderModel order = await _api.order(widget.publicId);
       if (!mounted) return;
       setState(() {
         _order = order;
@@ -153,13 +213,34 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final order = _order;
+    final OrderModel? order = _order;
     return AppScaffold(
-      title: 'Order ${widget.publicId.substring(0, 8)}',
+      title: 'Order ${_shortId(widget.publicId)}',
+      actions: order == null
+          ? null
+          : [
+              IconButton(
+                tooltip: 'Reorder',
+                icon: const Icon(Icons.replay),
+                onPressed: () =>
+                    context.go('${AppRoutes.orders}/${widget.publicId}/reorder'),
+              ),
+            ],
       body: order == null
-          ? Center(child: _error != null
-              ? Text(_error!, style: const TextStyle(color: AppTheme.error))
-              : const CircularProgressIndicator())
+          ? Center(
+              child: _error != null
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!,
+                            style: const TextStyle(color: AppTheme.error),
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        ElevatedButton(onPressed: _poll, child: const Text('Retry')),
+                      ],
+                    )
+                  : const CircularProgressIndicator(),
+            )
           : RefreshIndicator(
               onRefresh: _poll,
               child: ListView(
@@ -175,6 +256,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           Text(order.status.replaceAll('_', ' '),
                               style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(color: AppTheme.primary)),
+                          Text('Placed ${order.formattedCreatedAt}'),
                           if (order.riderName != null)
                             Text('Rider: ${order.riderName}'),
                         ],

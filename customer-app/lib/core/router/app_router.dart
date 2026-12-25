@@ -10,9 +10,11 @@ import '../../features/cart/presentation/cart_screen.dart';
 import '../../features/cart/presentation/checkout_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
+import '../../features/orders/presentation/reorder_screen.dart';
 import '../../features/products/presentation/product_detail_screen.dart';
 import '../../features/products/presentation/products_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/wishlist/presentation/wishlist_screen.dart';
 
 /// Route paths for the customer application.
 class AppRoutes {
@@ -25,6 +27,7 @@ class AppRoutes {
   static const String home = '/home';
   static const String products = '/home/products';
   static const String cart = '/home/cart';
+  static const String wishlist = '/home/wishlist';
   static const String checkout = '/home/checkout';
   static const String orders = '/home/orders';
   static const String profile = '/home/profile';
@@ -94,6 +97,10 @@ GoRouter createAppRouter(AuthController auth) {
             builder: (_, __) => const CartScreen(),
           ),
           GoRoute(
+            path: 'wishlist',
+            builder: (_, __) => const WishlistScreen(),
+          ),
+          GoRoute(
             path: 'checkout',
             builder: (_, __) => const CheckoutScreen(),
           ),
@@ -106,6 +113,14 @@ GoRouter createAppRouter(AuthController auth) {
                 builder: (_, state) => OrderDetailScreen(
                   publicId: state.pathParameters['publicId']!,
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'reorder',
+                    builder: (_, state) => ReorderScreen(
+                      publicId: state.pathParameters['publicId']!,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

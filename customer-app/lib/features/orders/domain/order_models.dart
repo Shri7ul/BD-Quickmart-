@@ -1,3 +1,5 @@
+import '../../catalog/domain/catalog_models.dart';
+
 /// Order models mirroring the backend OrderResponse.
 class OrderItemModel {
   OrderItemModel({
@@ -76,6 +78,14 @@ class OrderModel {
 
   bool get isDelivered => status == 'DELIVERED';
 
+  /// Stable, locale-independent timestamp for order-history lists and detail.
+  String get formattedCreatedAt {
+    final DateTime local = createdAt.toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)} '
+        '${two(local.hour)}:${two(local.minute)}';
+  }
+
   factory OrderModel.fromJson(Map<String, dynamic> json) => OrderModel(
         publicId: json['publicId'] as String,
         status: json['status'] as String,
@@ -97,5 +107,101 @@ class OrderModel {
             .toList(),
         createdAt: DateTime.parse(json['createdAt'] as String),
         updatedAt: DateTime.parse(json['updatedAt'] as String),
+      );
+}
+
+/// Mirrors backend OrderPageResponse for paged order history.
+class OrderPageModel {
+  OrderPageModel({
+    required this.content,
+    required this.page,
+    required this.size,
+    required this.totalElements,
+    required this.totalPages,
+    required this.last,
+  });
+
+  final List<OrderModel> content;
+  final int page;
+  final int size;
+  final int totalElements;
+  final int totalPages;
+  final bool last;
+
+  factory OrderPageModel.fromJson(Map<String, dynamic> json) => OrderPageModel(
+        content: (json['content'] as List<dynamic>? ?? [])
+            .map((e) => OrderModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        page: json['page'] as int,
+        size: json['size'] as int,
+        totalElements: json['totalElements'] as int,
+        totalPages: json['totalPages'] as int,
+        last: json['last'] as bool,
+      );
+}
+
+/// One line of a previous order re-evaluated against CURRENT catalog/stock.
+/// The embedded [product] is the live server projection — never a historical
+/// price — and is null only when the product was removed.
+class ReorderItemModel {
+  ReorderItemModel({
+    required this.productPublicId,
+    required this.productName,
+    required this.requestedQuantity,
+    required this.suggestedQuantity,
+    required this.available,
+    this.reason,
+    this.product,
+  });
+
+  final String productPublicId;
+  final String productName;
+  final int requestedQuantity;
+  final int suggestedQuantity;
+  final bool available;
+  final String? reason;
+  final ProductModel? product;
+
+  factory ReorderItemModel.fromJson(Map<String, dynamic> json) => ReorderItemModel(
+        productPublicId: json['productPublicId'] as String,
+        productName: json['productName'] as String,
+        requestedQuantity: json['requestedQuantity'] as int,
+        suggestedQuantity: json['suggestedQuantity'] as int,
+        available: json['available'] as bool,
+        reason: json['reason'] as String?,
+        product: json['product'] == null
+            ? null
+            : ProductModel.fromJson(json['product'] as Map<String, dynamic>),
+      );
+
+  String get reasonLabel => switch (reason) {
+        'PRODUCT_REMOVED' => 'No longer available',
+        'PRODUCT_UNAVAILABLE' => 'Currently unavailable',
+        'OUT_OF_STOCK' => 'Out of stock',
+        _ => 'Cannot be reordered',
+      };
+}
+
+/// Backend reorder preview. This is not a price quote: checkout recomputes.
+class ReorderModel {
+  ReorderModel({
+    required this.sourceOrderPublicId,
+    required this.totalItems,
+    required this.reorderableItems,
+    required this.items,
+  });
+
+  final String sourceOrderPublicId;
+  final int totalItems;
+  final int reorderableItems;
+  final List<ReorderItemModel> items;
+
+  factory ReorderModel.fromJson(Map<String, dynamic> json) => ReorderModel(
+        sourceOrderPublicId: json['sourceOrderPublicId'] as String,
+        totalItems: json['totalItems'] as int,
+        reorderableItems: json['reorderableItems'] as int,
+        items: (json['items'] as List<dynamic>? ?? [])
+            .map((e) => ReorderItemModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }

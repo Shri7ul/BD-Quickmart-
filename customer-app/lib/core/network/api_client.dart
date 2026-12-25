@@ -173,9 +173,17 @@ class ApiClient {
     return _unwrap(response);
   }
 
-  Future<Map<String, dynamic>> post(String path, {Object? data}) async {
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+  }) async {
     final Response<Map<String, dynamic>> response = await _request(
-      () => _dio.post<Map<String, dynamic>>(path, data: data),
+      () => _dio.post<Map<String, dynamic>>(
+        path,
+        data: data,
+        queryParameters: queryParameters,
+      ),
     );
     return _unwrap(response);
   }

@@ -16,6 +16,7 @@ class CustomerNav extends StatelessWidget {
       (AppRoutes.home, Icons.home_outlined, 'Home'),
       (AppRoutes.products, Icons.grid_view_outlined, 'Products'),
       (AppRoutes.cart, Icons.shopping_cart_outlined, 'Cart'),
+      (AppRoutes.wishlist, Icons.favorite_outline, 'Wishlist'),
       (AppRoutes.orders, Icons.receipt_long_outlined, 'Orders'),
       (AppRoutes.profile, Icons.person_outline, 'Profile'),
     ];

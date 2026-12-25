@@ -9,6 +9,7 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../cart/state/cart_controller.dart';
 import '../../catalog/data/catalog_api.dart';
 import '../../catalog/domain/catalog_models.dart';
+import '../../wishlist/state/wishlist_controller.dart';
 
 /// Product detail with live stock/price and add-to-cart.
 class ProductDetailScreen extends StatefulWidget {
@@ -52,7 +53,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartController>();
+    final wishlist = context.watch<WishlistController>();
     final product = _product;
+    final saved = product == null ? false : wishlist.has(product.publicId);
 
     return AppScaffold(
       title: product?.name ?? 'Product',
@@ -115,10 +118,49 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               : null,
                         ),
                         const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.shopping_cart),
-                          label: const Text('Go to cart'),
-                          onPressed: () => context.go(AppRoutes.cart),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                icon: Icon(saved
+                                    ? Icons.favorite
+                                    : Icons.favorite_border),
+                                label: Text(saved
+                                    ? 'Saved to wishlist'
+                                    : 'Save to wishlist'),
+                                onPressed: () async {
+                                  try {
+                                    final nowSaved = await wishlist
+                                        .toggle(product.publicId);
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(nowSaved
+                                            ? 'Saved to wishlist'
+                                            : 'Removed from wishlist'),
+                                      ),
+                                    );
+                                  } on Object catch (error) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                            'Wishlist update failed: $error'),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.shopping_cart),
+                                label: const Text('Go to cart'),
+                                onPressed: () => context.go(AppRoutes.cart),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

@@ -10,6 +10,7 @@ import '../../../core/widgets/customer_nav.dart';
 import '../../cart/state/cart_controller.dart';
 import '../../catalog/data/catalog_api.dart';
 import '../../catalog/domain/catalog_models.dart';
+import '../../wishlist/state/wishlist_controller.dart';
 
 /// Customer home: live categories and featured products from the backend.
 class HomeScreen extends StatefulWidget {
@@ -178,59 +179,94 @@ class ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartController>();
+    final wishlist = context.watch<WishlistController>();
+    final saved = wishlist.has(product.publicId);
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.go('${AppRoutes.products}/${product.publicId}'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: product.imageUrl != null && product.imageUrl!.isNotEmpty
-                  ? Image.network(product.imageUrl!, fit: BoxFit.cover, width: double.infinity,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported))
-                  : Container(
-                      width: double.infinity,
-                      color: AppTheme.primaryLight,
-                      child: const Icon(Icons.shopping_bag_outlined,
-                          size: 48, color: AppTheme.primary),
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(product.name, maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text('৳${product.effectivePrice.toStringAsFixed(2)}',
-                      style: const TextStyle(color: AppTheme.primary,
-                          fontWeight: FontWeight.w700)),
-                  if (product.discountPrice != null)
-                    Text('was ৳${product.basePrice.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                            decoration: TextDecoration.lineThrough,
-                            fontSize: 11, color: AppTheme.textSecondary)),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      icon: const Icon(Icons.add, size: 16),
-                      label: Text(product.inStock ? 'Add' : 'Out of stock'),
-                      onPressed: product.inStock
-                          ? () async {
-                              await cart.add(product);
-                              onAdd?.call();
-                            }
-                          : null,
-                    ),
+      child: Stack(
+        children: [
+          InkWell(
+            onTap: () => context.go('${AppRoutes.products}/${product.publicId}'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: product.imageUrl != null && product.imageUrl!.isNotEmpty
+                      ? Image.network(product.imageUrl!, fit: BoxFit.cover,
+                          width: double.infinity,
+                          errorBuilder: (_, __, ___) =>
+                              const Icon(Icons.image_not_supported))
+                      : Container(
+                          width: double.infinity,
+                          color: AppTheme.primaryLight,
+                          child: const Icon(Icons.shopping_bag_outlined,
+                              size: 48, color: AppTheme.primary),
+                        ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(product.name, maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text('৳${product.effectivePrice.toStringAsFixed(2)}',
+                          style: const TextStyle(color: AppTheme.primary,
+                              fontWeight: FontWeight.w700)),
+                      if (product.discountPrice != null)
+                        Text('was ৳${product.basePrice.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                                decoration: TextDecoration.lineThrough,
+                                fontSize: 11, color: AppTheme.textSecondary)),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.add, size: 16),
+                          label: Text(product.inStock ? 'Add' : 'Out of stock'),
+                          onPressed: product.inStock
+                              ? () async {
+                                  await cart.add(product);
+                                  onAdd?.call();
+                                }
+                              : null,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton(
+              tooltip: saved ? 'Remove from wishlist' : 'Save to wishlist',
+              icon: Icon(
+                saved ? Icons.favorite : Icons.favorite_border,
+                color: saved ? AppTheme.error : Colors.white,
+              ),
+              onPressed: () async {
+                try {
+                  final nowSaved = await wishlist.toggle(product.publicId);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(nowSaved
+                        ? 'Saved to wishlist'
+                        : 'Removed from wishlist'),
+                  ));
+                } on Object catch (error) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Wishlist update failed: $error')),
+                  );
+                }
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

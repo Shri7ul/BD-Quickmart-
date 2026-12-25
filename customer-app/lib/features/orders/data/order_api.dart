@@ -33,6 +33,19 @@ class OrderApi {
     return list.map((e) => OrderModel.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  /// Bounded order history page for the "load more" list.
+  Future<OrderPageModel> ordersPage({int page = 0, int size = 10}) async {
+    final body = await _api.get('/customer/orders/page',
+        queryParameters: <String, dynamic>{'page': page, 'size': size});
+    return OrderPageModel.fromJson(body);
+  }
+
+  /// Reorder preview built from CURRENT catalog/inventory data on the server.
+  Future<ReorderModel> reorder(String publicId) async {
+    final body = await _api.post('/customer/orders/$publicId/reorder');
+    return ReorderModel.fromJson(body);
+  }
+
   Future<OrderModel> order(String publicId) async {
     final body = await _api.get('/customer/orders/$publicId');
     return OrderModel.fromJson(body);
