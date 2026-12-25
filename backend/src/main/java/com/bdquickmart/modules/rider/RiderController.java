@@ -6,6 +6,7 @@ import com.bdquickmart.modules.order.OrderService;
 import com.bdquickmart.modules.order.dto.OrderResponse;
 import com.bdquickmart.modules.order.dto.StatusUpdateRequest;
 import com.bdquickmart.modules.rider.dto.AvailabilityRequest;
+import com.bdquickmart.modules.rider.dto.AvailabilityResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -29,6 +30,13 @@ public class RiderController {
     public RiderController(RiderService riderService, OrderService orderService) {
         this.riderService = riderService;
         this.orderService = orderService;
+    }
+
+    @GetMapping("/availability")
+    public ApiResponse<AvailabilityResponse> availability(HttpServletRequest request) {
+        return ApiResponses.success(
+                new AvailabilityResponse(riderService.getAvailability(currentPublicId(request))),
+                request);
     }
 
     @PostMapping("/availability")

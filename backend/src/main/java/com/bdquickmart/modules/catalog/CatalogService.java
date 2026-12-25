@@ -81,9 +81,11 @@ public class CatalogService {
     }
 
     public List<CategoryResponse> listCategories(boolean activeOnly) {
+        // Soft-deleted categories are never returned. activeOnly additionally
+        // restricts the result to categories explicitly marked is_active.
         List<CategoryEntity> categories = activeOnly
-                ? categoryRepository.findAllByDeletedAtIsNullOrderByNameAsc()
-                : categoryRepository.findAll();
+                ? categoryRepository.findAllByDeletedAtIsNullAndActiveTrueOrderByNameAsc()
+                : categoryRepository.findAllByDeletedAtIsNullOrderByNameAsc();
         return categories.stream().map(this::toResponse).toList();
     }
 
@@ -150,9 +152,14 @@ public class CatalogService {
     }
 
     public List<ProductResponse> listProducts(String search, Long categoryId, Boolean availableOnly) {
+        String term = (search == null || search.isBlank()) ? null : search.trim();
         List<ProductEntity> products;
-        if (search != null && !search.isBlank()) {
-            products = productRepository.findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc(search.trim());
+        if (term != null && categoryId != null) {
+            products = productRepository
+                    .findByDeletedAtIsNullAndCategoryIdAndNameContainingIgnoreCaseOrderByNameAsc(
+                            categoryId, term);
+        } else if (term != null) {
+            products = productRepository.findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc(term);
         } else if (categoryId != null) {
             products = productRepository.findByDeletedAtIsNullAndCategoryIdOrderByNameAsc(categoryId);
         } else {

@@ -46,6 +46,13 @@ public class RiderService {
         return availabilityRepository.findById(riderId).map(RiderAvailabilityEntity::isOnline).orElse(false);
     }
 
+    /** Current availability for the authenticated rider identified by public id. */
+    public boolean getAvailability(String riderPublicId) {
+        UserEntity rider = userRepository.findByPublicId(riderPublicId)
+                .orElseThrow(() -> new ResourceNotFoundException("Rider", "publicId", riderPublicId));
+        return isOnline(rider.getId());
+    }
+
     public List<UserEntity> eligibleRiders() {
         return userRepository.findAllByRoleAndStatus(UserRole.RIDER, AccountStatus.ACTIVE);
     }

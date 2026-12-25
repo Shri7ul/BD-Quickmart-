@@ -14,4 +14,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
     List<ProductEntity> findByDeletedAtIsNullAndCategoryIdOrderByNameAsc(Long categoryId);
 
     List<ProductEntity> findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc(String name);
+
+    List<ProductEntity> findByDeletedAtIsNullAndCategoryIdAndNameContainingIgnoreCaseOrderByNameAsc(
+            Long categoryId, String name);
 }
