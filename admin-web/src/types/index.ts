@@ -87,6 +87,25 @@ export interface InventoryRow {
   updatedAt: string;
 }
 
+/** M2.3: a derived low-stock state, never a stored alert record. */
+export interface LowStockItem {
+  productPublicId: string;
+  productName: string | null;
+  sku: string | null;
+  quantityOnHand: number;
+  reorderThreshold: number;
+  status: 'LOW' | 'OUT_OF_STOCK';
+  available: boolean;
+  updatedAt: string;
+}
+
+export interface LowStockResponse {
+  items: LowStockItem[];
+  totalItems: number;
+  lowCount: number;
+  outOfStockCount: number;
+}
+
 export interface Adjustment {
   publicId: string;
   delta: number;

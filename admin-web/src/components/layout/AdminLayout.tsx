@@ -16,6 +16,7 @@ const navItems: NavItem[] = [
   { to: '/products', label: 'Products' },
   { to: '/categories', label: 'Categories' },
   { to: '/inventory', label: 'Inventory' },
+  { to: '/inventory/low-stock', label: 'Low stock' },
   { to: '/riders', label: 'Riders' },
   { to: '/analytics', label: 'Analytics' },
 ];

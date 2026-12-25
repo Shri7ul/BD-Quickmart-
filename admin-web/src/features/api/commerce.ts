@@ -10,6 +10,7 @@ import type {
   Category,
   DashboardSummary,
   InventoryRow,
+  LowStockResponse,
   Order,
   Product,
   RiderEligibility,
@@ -59,9 +60,16 @@ export const inventoryApi = {
   list: () => apiClient.get<InventoryRow[]>(`${base}/inventory`),
   get: (productPublicId: string) =>
     apiClient.get<InventoryRow>(`${base}/inventory/${productPublicId}`),
+  lowStock: (query: { search?: string; status?: string } = {}) =>
+    apiClient.get<LowStockResponse>(`${base}/inventory/low-stock`, query as Record<string, unknown>),
   setStock: (productPublicId: string, quantityOnHand: number, reorderThreshold: number) =>
     apiClient.put<InventoryRow>(`${base}/inventory/${productPublicId}/stock`, {
       quantityOnHand,
+      reorderThreshold,
+    }),
+  /** Threshold-only update; stock and the audit trail stay untouched. */
+  setThreshold: (productPublicId: string, reorderThreshold: number) =>
+    apiClient.put<InventoryRow>(`${base}/inventory/${productPublicId}/threshold`, {
       reorderThreshold,
     }),
   adjust: (productPublicId: string, delta: number, reason: string) =>

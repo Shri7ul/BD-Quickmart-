@@ -10,6 +10,7 @@ import { AnalyticsPage } from '../pages/AnalyticsPage';
 import { CategoriesPage } from '../pages/CategoriesPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { InventoryPage } from '../pages/InventoryPage';
+import { LowStockPage } from '../pages/LowStockPage';
 import { OrdersPage } from '../pages/OrdersPage';
 import { ProductsPage } from '../pages/ProductsPage';
 import { RidersPage } from '../pages/RidersPage';
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
       { path: 'products', element: <ProductsPage /> },
       { path: 'categories', element: <CategoriesPage /> },
       { path: 'inventory', element: <InventoryPage /> },
+      { path: 'inventory/low-stock', element: <LowStockPage /> },
       {
         path: 'riders',
         element: (

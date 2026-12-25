@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { DataTable } from '../components/ui/DataTable';
 import { errorMessage, inventoryApi } from '../features/api/commerce';
@@ -41,6 +42,7 @@ export function InventoryPage() {
           <h1 className="page__title">Inventory</h1>
           <p className="page__subtitle">Authoritative stock levels and adjustment history.</p>
         </div>
+        <Link className="link" to="/inventory/low-stock">View low-stock alerts →</Link>
       </header>
 
       {error && <p className="alert alert--error">{error}</p>}
