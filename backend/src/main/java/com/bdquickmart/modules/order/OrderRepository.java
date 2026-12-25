@@ -2,6 +2,8 @@ package com.bdquickmart.modules.order;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
@@ -12,6 +14,8 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     List<OrderEntity> findAllByOrderByCreatedAtDesc();
 
     List<OrderEntity> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
+
+    Page<OrderEntity> findByCustomerIdOrderByCreatedAtDesc(Long customerId, Pageable pageable);
 
     List<OrderEntity> findByRiderIdOrderByCreatedAtDesc(Long riderId);
 

@@ -4,7 +4,9 @@ import com.bdquickmart.common.api.ApiResponse;
 import com.bdquickmart.common.api.ApiResponses;
 import com.bdquickmart.modules.order.OrderService;
 import com.bdquickmart.modules.order.dto.CheckoutRequest;
+import com.bdquickmart.modules.order.dto.OrderPageResponse;
 import com.bdquickmart.modules.order.dto.OrderResponse;
+import com.bdquickmart.modules.order.dto.ReorderResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Customer checkout and order history. Customers can only see their own orders. */
@@ -40,6 +43,23 @@ public class CustomerOrderController {
     @GetMapping("/orders")
     public ApiResponse<List<OrderResponse>> orders(HttpServletRequest request) {
         return ApiResponses.success(orderService.listForCustomer(currentPublicId(request)), request);
+    }
+
+    /** Paged order history for clients that need bounded payloads. */
+    @GetMapping("/orders/page")
+    public ApiResponse<OrderPageResponse> ordersPage(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            HttpServletRequest request) {
+        return ApiResponses.success(
+                orderService.listForCustomerPaged(currentPublicId(request), page, size), request);
+    }
+
+    /** Reorder preview priced and stock-checked from CURRENT data only. */
+    @PostMapping("/orders/{publicId}/reorder")
+    public ApiResponse<ReorderResponse> reorder(@PathVariable String publicId,
+                                                HttpServletRequest request) {
+        return ApiResponses.success(orderService.reorder(publicId, currentPublicId(request)), request);
     }
 
     @GetMapping("/orders/{publicId}")

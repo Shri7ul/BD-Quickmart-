@@ -19,4 +19,12 @@ public interface InventoryRepository extends JpaRepository<InventoryEntity, Long
 
     @Query("select i from InventoryEntity i where i.quantityOnHand <= i.reorderThreshold")
     List<InventoryEntity> findLowStock();
+
+    /**
+     * Dashboard count: same inclusive rule as {@link #findLowStock()}, but
+     * excludes soft-deleted products so it matches the low-stock report.
+     */
+    @Query("select count(i) from InventoryEntity i where i.quantityOnHand <= i.reorderThreshold "
+            + "and i.productId in (select p.id from ProductEntity p where p.deletedAt is null)")
+    long countActiveLowStock();
 }

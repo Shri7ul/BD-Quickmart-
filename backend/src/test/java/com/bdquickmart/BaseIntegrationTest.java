@@ -10,6 +10,7 @@ import com.bdquickmart.modules.order.OrderRepository;
 import com.bdquickmart.modules.order.OrderStatusEventRepository;
 import com.bdquickmart.modules.rider.RiderAvailabilityRepository;
 import com.bdquickmart.modules.user.UserRepository;
+import com.bdquickmart.modules.wishlist.WishlistRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,10 +65,13 @@ public abstract class BaseIntegrationTest {
     private CategoryRepository categoryRepository;
     @Autowired
     private RiderAvailabilityRepository riderAvailabilityRepository;
+    @Autowired
+    private WishlistRepository wishlistRepository;
 
     @BeforeEach
     void resetState() {
         // Delete children before parents to respect foreign keys.
+        wishlistRepository.deleteAll();
         orderStatusEventRepository.deleteAll();
         orderItemRepository.deleteAll();
         orderRepository.deleteAll();

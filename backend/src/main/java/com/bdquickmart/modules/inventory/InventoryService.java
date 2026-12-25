@@ -1,5 +1,6 @@
 package com.bdquickmart.modules.inventory;
 
+import com.bdquickmart.common.exception.BadRequestException;
 import com.bdquickmart.common.exception.BusinessException;
 import com.bdquickmart.common.exception.ResourceNotFoundException;
 import com.bdquickmart.common.api.ApiCode;
@@ -7,11 +8,16 @@ import com.bdquickmart.modules.catalog.ProductEntity;
 import com.bdquickmart.modules.catalog.ProductRepository;
 import com.bdquickmart.modules.inventory.dto.AdjustmentResponse;
 import com.bdquickmart.modules.inventory.dto.InventoryResponse;
+import com.bdquickmart.modules.inventory.dto.LowStockItemResponse;
+import com.bdquickmart.modules.inventory.dto.LowStockResponse;
 import com.bdquickmart.modules.inventory.dto.StockAdjustmentRequest;
 import com.bdquickmart.modules.inventory.dto.StockUpdateRequest;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -120,8 +126,88 @@ public class InventoryService {
                 orderPublicId, now));
     }
 
+    /**
+     * Low-stock report built from CURRENT persisted thresholds. Low stock is a
+     * derived state (quantity <= threshold), never an appended alert row, so
+     * alerts cannot be duplicated and replenishment above the threshold
+     * resolves the state automatically.
+     */
+    public LowStockResponse listLowStock(String search, String status) {
+        List<LowStockItemResponse> all = inventoryRepository.findLowStock().stream()
+                .map(inventory -> productRepository.findById(inventory.getProductId())
+                        .filter(product -> product.getDeletedAt() == null)
+                        .map(product -> toLowStockResponse(inventory, product)))
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .toList();
+
+        int lowCount = (int) all.stream()
+                .filter(item -> LowStockItemResponse.STATUS_LOW.equals(item.status())).count();
+        int outOfStockCount = (int) all.stream()
+                .filter(item -> LowStockItemResponse.STATUS_OUT_OF_STOCK.equals(item.status())).count();
+
+        String normalisedSearch = search == null || search.isBlank()
+                ? null : search.trim().toLowerCase(Locale.ROOT);
+        String wantedStatus = status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)
+                ? null : status.trim().toUpperCase(Locale.ROOT);
+        if (wantedStatus != null
+                && !LowStockItemResponse.STATUS_LOW.equals(wantedStatus)
+                && !LowStockItemResponse.STATUS_OUT_OF_STOCK.equals(wantedStatus)) {
+            throw new BadRequestException("status must be LOW, OUT_OF_STOCK or ALL");
+        }
+
+        List<LowStockItemResponse> items = all.stream()
+                .filter(item -> normalisedSearch == null
+                        || (item.productName() != null
+                            && item.productName().toLowerCase(Locale.ROOT).contains(normalisedSearch))
+                        || (item.sku() != null
+                            && item.sku().toLowerCase(Locale.ROOT).contains(normalisedSearch)))
+                .filter(item -> wantedStatus == null || wantedStatus.equals(item.status()))
+                .sorted(Comparator
+                        .comparingInt((LowStockItemResponse item) -> outOfStockRank(item.status()))
+                        .thenComparingInt(LowStockItemResponse::quantityOnHand)
+                        .thenComparing(item -> item.productName() == null ? "" : item.productName()))
+                .toList();
+        return new LowStockResponse(items, items.size(), lowCount, outOfStockCount);
+    }
+
+    /** Threshold-only update under the same pessimistic lock as stock writes. */
+    @Transactional
+    public InventoryResponse setThreshold(String productPublicId, int reorderThreshold) {
+        if (reorderThreshold < 0) {
+            throw new BadRequestException("reorderThreshold must be >= 0");
+        }
+        ProductEntity product = productRepository.findByPublicId(productPublicId)
+                .filter(p -> p.getDeletedAt() == null)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Product", "publicId", productPublicId));
+        Instant now = clock.instant();
+        InventoryEntity inventory = inventoryRepository.findByProductIdForUpdate(product.getId())
+                .orElseGet(() -> inventoryRepository.save(
+                        new InventoryEntity(product.getId(), 0, reorderThreshold, now)));
+        inventory.setReorderThreshold(reorderThreshold);
+        inventoryRepository.save(inventory);
+        // A threshold change is not a stock mutation: no adjustment row is written.
+        return toResponse(inventory);
+    }
+
+    /** Dashboard count, consistent with the report (excludes soft-deleted products). */
     public long countLowStock() {
-        return inventoryRepository.findLowStock().size();
+        return inventoryRepository.countActiveLowStock();
+    }
+
+    private int outOfStockRank(String status) {
+        return LowStockItemResponse.STATUS_OUT_OF_STOCK.equals(status) ? 0 : 1;
+    }
+
+    private LowStockItemResponse toLowStockResponse(InventoryEntity inventory,
+                                                   ProductEntity product) {
+        String status = inventory.getQuantityOnHand() == 0
+                ? LowStockItemResponse.STATUS_OUT_OF_STOCK
+                : LowStockItemResponse.STATUS_LOW;
+        return new LowStockItemResponse(product.getPublicId(), product.getName(), product.getSku(),
+                inventory.getQuantityOnHand(), inventory.getReorderThreshold(), status,
+                product.isAvailable(), inventory.getUpdatedAt());
     }
 
     private InventoryResponse toResponse(InventoryEntity inventory) {

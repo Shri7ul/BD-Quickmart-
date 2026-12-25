@@ -4,16 +4,21 @@ import com.bdquickmart.common.api.ApiCode;
 import com.bdquickmart.common.exception.BadRequestException;
 import com.bdquickmart.common.exception.BusinessException;
 import com.bdquickmart.common.exception.ResourceNotFoundException;
+import com.bdquickmart.modules.catalog.CatalogService;
 import com.bdquickmart.modules.catalog.ProductEntity;
 import com.bdquickmart.modules.catalog.ProductRepository;
+import com.bdquickmart.modules.catalog.dto.ProductResponse;
 import com.bdquickmart.modules.inventory.InventoryService;
 import com.bdquickmart.modules.order.dto.AssignRiderRequest;
 import com.bdquickmart.modules.order.dto.CartItemRequest;
 import com.bdquickmart.modules.order.dto.CheckoutRequest;
 import com.bdquickmart.modules.order.dto.DashboardSummaryResponse;
 import com.bdquickmart.modules.order.dto.OrderItemResponse;
+import com.bdquickmart.modules.order.dto.OrderPageResponse;
 import com.bdquickmart.modules.order.dto.OrderResponse;
 import com.bdquickmart.modules.order.dto.OrderStatusEventResponse;
+import com.bdquickmart.modules.order.dto.ReorderItemResponse;
+import com.bdquickmart.modules.order.dto.ReorderResponse;
 import com.bdquickmart.modules.order.dto.StatusUpdateRequest;
 import com.bdquickmart.modules.rider.RiderAvailabilityRepository;
 import com.bdquickmart.modules.user.AccountStatus;
@@ -28,7 +33,10 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +56,7 @@ public class OrderService {
     private final OrderItemRepository orderItemRepository;
     private final OrderStatusEventRepository eventRepository;
     private final ProductRepository productRepository;
+    private final CatalogService catalogService;
     private final UserRepository userRepository;
     private final InventoryService inventoryService;
     private final RiderAvailabilityRepository availabilityRepository;
@@ -57,6 +66,7 @@ public class OrderService {
                         OrderItemRepository orderItemRepository,
                         OrderStatusEventRepository eventRepository,
                         ProductRepository productRepository,
+                        CatalogService catalogService,
                         UserRepository userRepository,
                         InventoryService inventoryService,
                         RiderAvailabilityRepository availabilityRepository,
@@ -65,6 +75,7 @@ public class OrderService {
         this.orderItemRepository = orderItemRepository;
         this.eventRepository = eventRepository;
         this.productRepository = productRepository;
+        this.catalogService = catalogService;
         this.userRepository = userRepository;
         this.inventoryService = inventoryService;
         this.availabilityRepository = availabilityRepository;
@@ -165,10 +176,73 @@ public class OrderService {
     }
 
     public List<OrderResponse> listForCustomer(String customerPublicId) {
-        UserEntity customer = userRepository.findByPublicId(customerPublicId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "publicId", customerPublicId));
+        UserEntity customer = requireCustomer(customerPublicId);
         return orderRepository.findByCustomerIdOrderByCreatedAtDesc(customer.getId())
                 .stream().map(this::toResponse).toList();
+    }
+
+    /** Paged order history. Bounded page size prevents unbounded responses. */
+    public OrderPageResponse listForCustomerPaged(String customerPublicId, int page, int size) {
+        if (page < 0 || size < 1 || size > 50) {
+            throw new BadRequestException("page must be >= 0 and size must be between 1 and 50");
+        }
+        UserEntity customer = requireCustomer(customerPublicId);
+        Page<OrderEntity> result = orderRepository.findByCustomerIdOrderByCreatedAtDesc(
+                customer.getId(), PageRequest.of(page, size));
+        return new OrderPageResponse(
+                result.getContent().stream().map(this::toResponse).toList(),
+                result.getNumber(), result.getSize(), result.getTotalElements(),
+                result.getTotalPages(), result.isLast());
+    }
+
+    /**
+     * Reorder preview for one of the customer's own orders. Every line is
+     * re-evaluated against current catalogue and inventory state: current price,
+     * current availability and current stock. Historical prices are never
+     * copied, and no order or stock mutation happens here — the client feeds
+     * reorderable lines into the normal cart/checkout flow, which re-checks
+     * stock atomically and computes the final price.
+     */
+    public ReorderResponse reorder(String orderPublicId, String customerPublicId) {
+        OrderEntity order = findOrder(orderPublicId);
+        UserEntity customer = requireCustomer(customerPublicId);
+        if (!order.getCustomerId().equals(customer.getId())) {
+            throw new BusinessException(ApiCode.FORBIDDEN, "You cannot reorder this order");
+        }
+
+        List<ReorderItemResponse> items = new ArrayList<>();
+        for (OrderItemEntity item : orderItemRepository.findByOrderId(order.getId())) {
+            Optional<ProductEntity> currentProduct = productRepository.findByPublicId(item.getProductPublicId())
+                    .filter(p -> p.getDeletedAt() == null);
+            if (currentProduct.isEmpty()) {
+                items.add(new ReorderItemResponse(item.getProductPublicId(), item.getProductName(),
+                        item.getQuantity(), 0, false, ReorderItemResponse.REASON_REMOVED, null));
+                continue;
+            }
+            ProductEntity product = currentProduct.get();
+            ProductResponse live = catalogService.toResponse(product);
+            if (!product.isAvailable()) {
+                items.add(new ReorderItemResponse(product.getPublicId(), product.getName(),
+                        item.getQuantity(), 0, false, ReorderItemResponse.REASON_UNAVAILABLE, live));
+                continue;
+            }
+            int stock = live.stockQuantity();
+            if (stock <= 0) {
+                items.add(new ReorderItemResponse(product.getPublicId(), product.getName(),
+                        item.getQuantity(), 0, false, ReorderItemResponse.REASON_OUT_OF_STOCK, live));
+                continue;
+            }
+            items.add(new ReorderItemResponse(product.getPublicId(), product.getName(),
+                    item.getQuantity(), Math.min(item.getQuantity(), stock), true, null, live));
+        }
+        items.sort(Comparator.comparing(ReorderItemResponse::productName));
+        long reorderable = items.stream().filter(ReorderItemResponse::available).count();
+        return new ReorderResponse(order.getPublicId(), items.size(), (int) reorderable, items);
+    }
+
+    private UserEntity requireCustomer(String publicId) {
+        return userRepository.findByPublicId(publicId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "publicId", publicId));
     }
 
     public List<OrderResponse> listForRider(String riderPublicId) {
