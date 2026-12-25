@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/config/server_config.dart';
 import '../core/localization/app_localizations.dart';
+import '../core/localization/locale_controller.dart';
 import '../core/network/api_client.dart';
 import '../core/router/app_router.dart';
 import '../core/theme/app_theme.dart';
@@ -21,11 +22,13 @@ class RiderApp extends StatefulWidget {
     required this.auth,
     required this.serverConfig,
     required this.apiClient,
+    required this.localeController,
   });
 
   final AuthController auth;
   final ServerConfig serverConfig;
   final ApiClient apiClient;
+  final LocaleController localeController;
 
   @override
   State<RiderApp> createState() => _RiderAppState();
@@ -41,20 +44,25 @@ class _RiderAppState extends State<RiderApp> {
         ChangeNotifierProvider<AuthController>.value(value: widget.auth),
         ChangeNotifierProvider<ServerConfig>.value(value: widget.serverConfig),
         Provider<ApiClient>.value(value: widget.apiClient),
+        ChangeNotifierProvider<LocaleController>.value(value: widget.localeController),
       ],
-      child: MaterialApp.router(
-        title: 'BD QuickMart Rider',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        routerConfig: _router,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('bn'),
+      child: Consumer<LocaleController>(
+        builder: (BuildContext context, LocaleController localeController, Widget? _) {
+          return MaterialApp.router(
+            title: 'BD QuickMart Rider',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            routerConfig: _router,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: localeController.locale,
+          );
+        },
       ),
     );
   }

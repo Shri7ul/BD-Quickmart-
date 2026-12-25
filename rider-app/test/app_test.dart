@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:rider_app/app/app.dart';
 import 'package:rider_app/core/config/server_config.dart';
 import 'package:rider_app/core/localization/app_localizations.dart';
+import 'package:rider_app/core/localization/locale_controller.dart';
 import 'package:rider_app/core/network/api_client.dart';
 import 'package:rider_app/core/storage/key_value_store.dart';
 import 'package:rider_app/core/storage/token_storage.dart';
@@ -10,10 +13,14 @@ import 'package:rider_app/features/assignments/domain/delivery_assignment.dart';
 import 'package:rider_app/features/auth/data/auth_api.dart';
 import 'package:rider_app/features/auth/state/auth_controller.dart';
 import 'package:rider_app/features/availability/domain/rider_status.dart';
+import 'package:rider_app/features/profile/presentation/profile_screen.dart';
 
 /// Builds a fully in-memory auth graph so widget tests never touch plugin
 /// channels (secure storage / shared_preferences) or the network.
-({AuthController auth, ServerConfig config, ApiClient apiClient}) buildTestGraph() {
+({AuthController auth, ServerConfig config, ApiClient apiClient,
+      LocaleController localeController, InMemoryKeyValueStore store})
+    buildTestGraph() {
+  final InMemoryKeyValueStore store = InMemoryKeyValueStore();
   final ServerConfig config = ServerConfig(InMemoryKeyValueStore());
   final ApiClient apiClient = ApiClient(serverConfig: config);
   final AuthController auth = AuthController(
@@ -24,7 +31,13 @@ import 'package:rider_app/features/availability/domain/rider_status.dart';
     pendingAllowed: true,
   );
   auth.attach();
-  return (auth: auth, config: config, apiClient: apiClient);
+  return (
+    auth: auth,
+    config: config,
+    apiClient: apiClient,
+    localeController: LocaleController(store),
+    store: store,
+  );
 }
 
 void main() {
@@ -38,6 +51,7 @@ void main() {
         auth: graph.auth,
         serverConfig: graph.config,
         apiClient: graph.apiClient,
+        localeController: graph.localeController,
       ),
     );
     await tester.pumpAndSettle();
@@ -93,5 +107,60 @@ void main() {
     expect(assignment.isActive, isFalse);
     expect(assignment.copyWith(status: AssignmentStatus.accepted).isActive,
         isTrue);
+  });
+
+  test('LocaleController persists language choice and restores it', () async {
+    final InMemoryKeyValueStore store = InMemoryKeyValueStore();
+    final LocaleController first = LocaleController(store);
+    await first.load();
+    expect(first.locale.languageCode, 'bn');
+
+    await first.setLanguageCode('en');
+    expect(first.locale.languageCode, 'en');
+    expect(await store.read(LocaleController.storageKey), 'en');
+
+    final LocaleController second = LocaleController(store);
+    await second.load();
+    expect(second.locale.languageCode, 'en');
+  });
+
+  testWidgets('Rider ProfileScreen language radio switches locale and persists it',
+      (WidgetTester tester) async {
+    final graph = buildTestGraph();
+    await graph.auth.bootstrap();
+    final LocaleController locale = LocaleController(graph.store);
+    await locale.load();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<LocaleController>.value(
+        value: locale,
+        child: ChangeNotifierProvider<AuthController>.value(
+          value: graph.auth,
+          child: ListenableBuilder(
+            listenable: locale,
+            builder: (BuildContext context, Widget? _) => MaterialApp(
+              locale: locale.locale,
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const ProfileScreen(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('ভাষা'), findsOneWidget);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+
+    expect(locale.locale.languageCode, 'en');
+    expect(await graph.store.read(LocaleController.storageKey), 'en');
+    expect(find.text('Language'), findsOneWidget);
   });
 }

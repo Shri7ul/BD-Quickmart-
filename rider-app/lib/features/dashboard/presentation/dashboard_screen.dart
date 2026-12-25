@@ -36,9 +36,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _loading = true);
     try {
       final orders = await _api.assignedOrders();
+      final bool online = await _api.availability();
       if (!mounted) return;
       setState(() {
         _orders = orders;
+        _online = online;
         _error = null;
       });
     } on Object catch (error) {

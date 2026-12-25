@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'core/config/server_config.dart';
+import 'core/localization/locale_controller.dart';
 import 'core/network/api_client.dart';
 import 'core/storage/prefs_store.dart';
 import 'core/storage/token_storage.dart';
@@ -19,6 +20,8 @@ Future<void> main() async {
   final PrefsKeyValueStore prefs = await PrefsKeyValueStore.create();
   final ServerConfig serverConfig = ServerConfig(prefs);
   await serverConfig.load();
+  final LocaleController localeController = LocaleController(prefs);
+  await localeController.load();
 
   final ApiClient apiClient = ApiClient(serverConfig: serverConfig);
   final AuthApi authApi = AuthApi(serverConfig);
@@ -33,5 +36,10 @@ Future<void> main() async {
   auth.attach();
   await auth.bootstrap();
 
-  runApp(RiderApp(auth: auth, serverConfig: serverConfig, apiClient: apiClient));
+  runApp(RiderApp(
+    auth: auth,
+    serverConfig: serverConfig,
+    apiClient: apiClient,
+    localeController: localeController,
+  ));
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/localization/locale_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../auth/state/auth_controller.dart';
@@ -17,6 +18,7 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AuthController auth = context.watch<AuthController>();
+    final LocaleController localeController = context.watch<LocaleController>();
     final user = auth.user;
 
     return AppScaffold(
@@ -71,8 +73,12 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: AppTheme.spacing),
           Card(
             child: RadioGroup<String>(
-              groupValue: l10n.isBangla ? 'bn' : 'en',
-              onChanged: (_) {},
+              groupValue: localeController.locale.languageCode,
+              onChanged: (String? value) {
+                if (value != null) {
+                  context.read<LocaleController>().setLanguageCode(value);
+                }
+              },
               child: const Column(
                 children: [
                   RadioListTile<String>(

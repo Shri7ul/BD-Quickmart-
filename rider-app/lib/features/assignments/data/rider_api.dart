@@ -11,6 +11,12 @@ class RiderApi {
     await _api.post('/rider/availability', data: {'online': online});
   }
 
+  /// Reads the persisted online/offline state from the server.
+  Future<bool> availability() async {
+    final body = await _api.get('/rider/availability');
+    return body['online'] as bool? ?? false;
+  }
+
   Future<List<RiderOrderModel>> assignedOrders() async {
     final body = await _api.get('/rider/orders/assigned');
     final list = (body['data'] as List<dynamic>?) ?? const <dynamic>[];
