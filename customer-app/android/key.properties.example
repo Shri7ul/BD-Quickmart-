@@ -1,0 +1,7 @@
+# Copy this file to android/key.properties (git-ignored) and fill in the real
+# values. NEVER commit key.properties, the keystore, or its passwords.
+# The keystore must live outside the repository (see DEPLOYMENT.md).
+storePassword=your-store-password
+keyPassword=your-key-password
+keyAlias=bdquickmart
+storeFile=D:/keys/bdquickmart-release.jks

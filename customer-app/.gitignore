@@ -43,3 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Release signing material (keystore lives outside the repo)
+key.properties
+*.jks
+*.keystore
