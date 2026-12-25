@@ -14,9 +14,9 @@ was performed from this repository.
 > `admin-web/vercel.json` is configured with this URL. See section 0 for live
 > health and the CORS fix. **Warning:** the older hostname
 > `bd-quickmart-backend.onrender.com` is a *different, suspended* Render service
-> (HTTP 503 "Service Suspended", header `x-render-routing: suspend`). The
-> customer/rider Flutter release builds still bake in that old host and must be
-> rebuilt against the live URL — see section 5.
+> (HTTP 503 "Service Suspended", header `x-render-routing: suspend`). It is not
+> used by any current build; the release APKs in `installers/` target the live
+> URL (see section 5).
 
 ## Topology
 
@@ -141,6 +141,12 @@ mvn -B flyway:validate -Dflyway.url="$DB_MIGRATION_URL" -Dflyway.user="$DB_MIGRA
   `TRUNCATE` on a live schema. Because the database is fresh, the ultimate
   recovery is to recreate the empty project from `V1` onward.
 - Verify with `infrastructure/database/postgres/02_verify_schema.sql` (read-only).
+- **Production state (2026-12-25):** V2 commerce tables were already present;
+  V3 (`wishlists`) and V4 (`idx_inventory_low_stock_active` + `low_stock_products`
+  view) were applied directly in a transaction and verified (existing row counts
+  unchanged). `flyway_schema_history` currently records only V1, so reconcile
+  the Flyway history manually before running `flyway:migrate` again — otherwise
+  Flyway will attempt to re-run V2.
 
 ---
 
@@ -237,19 +243,22 @@ flutter build apk --release \
   config, not secrets — no keystore, password or JWT is involved. `AppConfig`
   reads them at compile time; `ServerConfig` inherits that value as its default
   (a runtime QA override may still replace it per-device).
-- **Release APKs have been rebuilt with those live values** and copied to the
-  repository-root `apps/` directory as `BDQuickMart-Customer.apk` and
-  `BDQuickMart-Rider.apk` (see `apps/README.md`). Both were string-verified to
+- **Release APKs** built with those live values are in `installers/`
+  (`BD-Quick-Mart-Customer-v0.1.0.apk`, `BD-Quick-Mart-Rider-v0.1.0.apk`,
+  version 0.1.0+2, release-signed). See `installers/README.md` for checksums,
+  signature verification and sideload steps. Both were string-verified to
   contain the live host and zero occurrences of the suspended
   `bd-quickmart-backend.onrender.com` host. The fail-closed `.example.invalid`
-  default is absent from these builds.
+  default is absent from the active configuration.
 - Release Android manifests omit `usesCleartextTraffic` (debug-only), so
   cleartext is correctly blocked.
-- **Release signing**: configure `android/app/build.gradle.kts` `signingConfigs`
-  with a keystore from CI secrets. **Never** commit a keystore (`.jks`),
-  `key.properties`, or signing passwords. Without a signing config, Flutter
-  signs the release APK with the debug key — acceptable for internal testing,
-  not for the Play Store.
+- **Release signing**: each app's `android/app/build.gradle.kts` has a
+  `signingConfigs.release` block that reads git-ignored `android/key.properties`
+  (template: `android/key.properties.example`). The keystore lives outside the
+  repository (`D:/keys/bdquickmart-release.jks`). **Never** commit a keystore
+  (`.jks`), `key.properties`, or signing passwords; back up the keystore and
+  passwords — losing them prevents in-place updates with the same signature.
+  There is no debug-key fallback for release builds.
 - Application IDs are distinct: `com.bdquickmart.customer_app` /
   `com.bdquickmart.rider_app`.
 - The runtime "Change server URL" dialog remains for QA; hide/disable it in

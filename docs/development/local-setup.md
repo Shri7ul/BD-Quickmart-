@@ -456,19 +456,19 @@ Android emulator or a physical device works.
 
 ```bash
 flutter analyze   # expect: No issues found!
-flutter test      # expect: +14: All tests passed!
+flutter test      # expect: +29: All tests passed!
 ```
 
 ### Build an installable debug APK
 
 ```bash
 flutter build apk --debug
-# → build/app/outputs/flutter-apk/app-debug.apk  (166,090,410 bytes)
+# → build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-A verified delivery copy is kept at
-`installers/BD-QuickMart-Customer.apk` — see
-[Verified installable debug APKs](#verified-installable-debug-apks).
+Release-signed APKs for distribution are documented in
+[`installers/README.md`](../../installers/README.md) — see
+[Release APKs](#release-apks).
 
 Install it on a connected device/emulator:
 
@@ -499,19 +499,19 @@ app.
 
 ```bash
 flutter analyze   # expect: No issues found!
-flutter test      # expect: +16: All tests passed!
+flutter test      # expect: +20: All tests passed!
 ```
 
 ### Build an installable debug APK
 
 ```bash
 flutter build apk --debug
-# → build/app/outputs/flutter-apk/app-debug.apk  (167,905,227 bytes)
+# → build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-A verified delivery copy is kept at
-`installers/BD-QuickMart-Rider.apk` — see
-[Verified installable debug APKs](#verified-installable-debug-apks).
+Release-signed APKs for distribution are documented in
+[`installers/README.md`](../../installers/README.md) — see
+[Release APKs](#release-apks).
 
 Install it on a connected device/emulator:
 
@@ -576,69 +576,73 @@ cd ../rider-app && flutter analyze && flutter test && flutter build apk --debug
 cd ../admin-web && npm run lint && npm run build
 ```
 
-### Verified results (2026-11-12)
+### Verified results (2026-12-25, Step 1 stabilization)
 
-The full sweep was re-run after the final source and documentation changes.
-All commands exited `0`:
+The full sweep was re-run after the Step 1 source changes. All commands exited
+`0`:
 
 | Check | Result |
 |---|---|
-| `mvn -B clean verify` | `BUILD SUCCESS` — `Tests run: 27, Failures: 0, Errors: 0, Skipped: 0` |
+| `mvn -B clean verify` | `BUILD SUCCESS` — `Tests run: 107, Failures: 0, Errors: 0, Skipped: 9` |
 | `customer-app`: `flutter analyze` | `No issues found!` |
-| `customer-app`: `flutter test` | `+14: All tests passed!` |
-| `customer-app`: `flutter build apk --debug` | `app-debug.apk` built, 166,090,410 bytes |
+| `customer-app`: `flutter test` | `+29: All tests passed!` |
 | `rider-app`: `flutter analyze` | `No issues found!` |
-| `rider-app`: `flutter test` | `+16: All tests passed!` |
-| `rider-app`: `flutter build apk --debug` | `app-debug.apk` built, 167,905,227 bytes |
-| `admin-web`: `npm run lint` | `Found 0 warnings and 0 errors.` (24 files, 116 rules) |
-| `admin-web`: `npm run build` | `✓ 98 modules transformed`, `✓ built in 1.25s` |
+| `rider-app`: `flutter test` | `+20: All tests passed!` |
+| `admin-web`: `npm run lint` | `Found 0 warnings and 0 errors.` (33 files, 116 rules) |
+| `admin-web`: `npm run build` | `✓ 108 modules transformed`, build succeeded |
+| Release APKs | `flutter build apk --release` with production dart-defines, release-signed and `apksigner` verified |
 
-**Total automated tests: 57** (backend 27 + customer 14 + rider 16). Admin web
-has no test runner and is verified via lint + production build. The freshly
-rebuilt APKs were byte-identical to the delivery copies below, so the recorded
-SHA-256 hashes did not change.
+**Total automated tests: 156** (backend 107 + customer 29 + rider 20). The 9
+skipped backend tests are real-PostgreSQL Testcontainers cases that skip
+cleanly when Docker is unavailable; they are **not** reported as passed — run
+them in CI with Docker for genuine PostgreSQL evidence. Admin web has no test
+runner and is verified via lint + production build.
 
-> **Post-migration note:** the table above is the dated Goal 02 baseline, kept
-> verbatim. After the MySQL → Supabase PostgreSQL migration the backend suite
-> grew to **44 tests** (`Tests run: 44, Failures: 0, Errors: 0`), of which 9
-> real-PostgreSQL Testcontainers tests skip cleanly when Docker is unavailable
-> (35 execute and pass). Those skipped tests are **not** reported as passed;
-> run them in CI with Docker for genuine PostgreSQL evidence.
+> **Historical baseline (2026-11-12, Goal 02, MySQL era):** the earlier sweep
+> recorded 27 backend / 14 customer / 16 rider tests and debug APKs of ~166 MB.
+> Those numbers and debug APK artifacts are superseded by the Step 1 results
+> above.
 
-### Verified installable debug APKs
+### Release APKs
 
-Final delivery copies (git-ignored, **not** committed):
+The canonical release-signed APKs live under `installers/` (git-ignored
+binaries; manifest and checksums are committed):
 
-| App | Build output | Delivery copy | Size (bytes) | SHA-256 | Application ID |
-|---|---|---|---|---|---|
-| Customer | `customer-app/build/app/outputs/flutter-apk/app-debug.apk` | `installers/BD-QuickMart-Customer.apk` | 166,090,410 | `0ad369221d418b4a527fdb42b7aed8eaae1f90ea82c583ff9f89efa61a9ba225` | `com.bdquickmart.customer_app` |
-| Rider | `rider-app/build/app/outputs/flutter-apk/app-debug.apk` | `installers/BD-QuickMart-Rider.apk` | 167,905,227 | `25b91d222b60c43a43e95624172c4b3731caf40204cf6e28c55d015524cda5ce` | `com.bdquickmart.rider_app` |
+| App | APK | Package ID | Version | Min Android |
+|---|---|---|---|---|
+| Customer | `installers/BD-Quick-Mart-Customer-v0.1.0.apk` | `com.bdquickmart.customer_app` | 0.1.0+2 | Android 7.0 (API 24) |
+| Rider | `installers/BD-Quick-Mart-Rider-v0.1.0.apk` | `com.bdquickmart.rider_app` | 0.1.0+2 | Android 7.0 (API 24) |
 
-Both are `versionName 0.1.0`, minSdk 24 / targetSdk 36, declare
-`android.permission.INTERNET`, and enable cleartext only in debug/profile
-manifests. No production secrets are embedded in either APK.
+Both are built with
+`flutter build apk --release --dart-define-from-file=dart-defines/production.json.example`
+against `https://bd-quickmart.onrender.com/api/v1` and signed with the release
+keystore (outside the repo). See
+[`installers/README.md`](../../installers/README.md) for sizes, SHA-256
+checksums, signature verification and sideload instructions, and
+[`PHONE_E2E_CHECKLIST.md`](PHONE_E2E_CHECKLIST.md) for the on-device test
+script. No production secrets are embedded in either APK.
 
 Install on a connected device/emulator with:
 
 ```bash
-adb install -r installers/BD-QuickMart-Customer.apk
-adb install -r installers/BD-QuickMart-Rider.apk
+adb install -r installers/BD-Quick-Mart-Customer-v0.1.0.apk
+adb install -r installers/BD-Quick-Mart-Rider-v0.1.0.apk
 ```
 
-**Device networking:** the shipped default is the Android-emulator URL
-`http://10.0.2.2:8080/api/v1`. On a physical device that address does not
-resolve — open the sign-in screen's **Change server URL** dialog (or build with
-`flutter run --dart-define API_BASE_URL=http://<PC-LAN-IP>:8080/api/v1`) and
-point at your machine's LAN IP, with the phone and PC on the same Wi-Fi and the
-firewall allowing port 8080. Debug/profile builds permit HTTP cleartext to that
-host; release builds do not.
+**Device networking:** the release APKs default to the production HTTPS/WSS
+backend (`https://bd-quickmart.onrender.com/api/v1`), so they work on a real
+phone over Wi-Fi or cellular with no server override. The sign-in screen's
+**Change server URL** dialog is still available for QA against a local backend
+(`http://<PC-LAN-IP>:8080/api/v1`); debug/profile builds permit HTTP cleartext,
+release builds do not.
 
-> **No device attached (2026-11-12):** `adb devices` returned no attached
-> device/emulator, so `adb install` and any on-device walkthrough were **not**
-> performed and are not claimed. The APKs were verified by a successful build,
-> `aapt dump badging` / `aapt dump xmltree`, size/SHA-256 recording and a
-> production-secret scan. On-device installation and the in-app customer /
-> rider approval walkthrough remain manual developer acceptance steps.
+> **No device attached in this environment:** `adb install` and the on-device
+> walkthrough were **not** performed here and are not claimed. The release
+> APKs were verified by successful build, `aapt2 dump badging`, size/SHA-256
+> recording, host string checks, and `apksigner verify --print-certs` (release
+> certificate). On-device installation and the full customer/rider walkthrough
+> remain manual steps tracked in
+> [`PHONE_E2E_CHECKLIST.md`](PHONE_E2E_CHECKLIST.md).
 
 ---
 
