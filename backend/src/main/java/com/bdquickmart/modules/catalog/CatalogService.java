@@ -116,8 +116,9 @@ public class CatalogService {
             throw new DuplicateResourceException("A product with that SKU already exists");
         }
         ProductEntity entity = new ProductEntity(UUID.randomUUID().toString(), request.name().trim(),
-                request.description(), normalise(request.sku()), categoryId,
-                request.basePrice(), request.discountPrice(), request.imageUrl(), request.available());
+                normaliseNameBn(request.nameBn()), request.description(), normalise(request.sku()),
+                categoryId, request.basePrice(), request.discountPrice(), request.imageUrl(),
+                request.available());
         ProductEntity saved = productRepository.save(entity);
         // Every product always has an inventory row so stock is never nullable.
         inventoryRepository.save(new InventoryEntity(saved.getId(), 0, 5, clock.instant()));
@@ -134,7 +135,8 @@ public class CatalogService {
                 .ifPresent(other -> {
                     throw new DuplicateResourceException("A product with that SKU already exists");
                 });
-        entity.update(request.name().trim(), request.description(), normalise(request.sku()),
+        entity.update(request.name().trim(), normaliseNameBn(request.nameBn()),
+                request.description(), normalise(request.sku()),
                 categoryId, request.basePrice(), request.discountPrice(),
                 request.imageUrl(), request.available());
         return toResponse(productRepository.save(entity));
@@ -151,35 +153,6 @@ public class CatalogService {
         return toResponse(findProduct(publicId));
     }
 
-    public List<ProductResponse> listProducts(String search, Long categoryId, Boolean availableOnly) {
-        String term = (search == null || search.isBlank()) ? null : search.trim();
-        List<ProductEntity> products;
-        if (term != null && categoryId != null) {
-            products = productRepository
-                    .findByDeletedAtIsNullAndCategoryIdAndNameContainingIgnoreCaseOrderByNameAsc(
-                            categoryId, term);
-        } else if (term != null) {
-            products = productRepository.findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc(term);
-        } else if (categoryId != null) {
-            products = productRepository.findByDeletedAtIsNullAndCategoryIdOrderByNameAsc(categoryId);
-        } else {
-            products = productRepository.findAllByDeletedAtIsNullOrderByNameAsc();
-        }
-        return products.stream()
-                .filter(p -> availableOnly == null || p.isAvailable() == availableOnly)
-                .map(this::toResponse)
-                .toList();
-    }
-
-    /**
-     * Products visible to customers: live and available. Out-of-stock products stay
-     * listed with {@code inStock=false} so clients can render an "Out of stock"
-     * state; checkout still rejects them via the stock check in OrderService.
-     */
-    public List<ProductResponse> listCustomerProducts(String search, Long categoryId) {
-        return listProducts(search, categoryId, true);
-    }
-
     public ProductResponse toResponse(ProductEntity product) {
         String categoryName = null;
         if (product.getCategoryId() != null) {
@@ -189,10 +162,17 @@ public class CatalogService {
         int stock = inventoryRepository.findByProductId(product.getId())
                 .map(InventoryEntity::getQuantityOnHand).orElse(0);
         BigDecimal price = product.effectivePrice();
-        return new ProductResponse(product.getPublicId(), product.getName(), product.getDescription(),
-                product.getSku(), product.getCategoryId(), categoryName, product.getBasePrice(),
-                product.getDiscountPrice(), price, product.getImageUrl(), product.isAvailable(),
-                stock, product.isAvailable() && stock > 0);
+        return new ProductResponse(product.getPublicId(), product.getName(), product.getNameBn(),
+                product.getDescription(), product.getSku(), product.getCategoryId(), categoryName,
+                product.getBasePrice(), product.getDiscountPrice(), price, product.getImageUrl(),
+                product.isAvailable(), stock, product.isAvailable() && stock > 0);
+    }
+
+    private String normaliseNameBn(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
     }
 
     private ProductEntity findProduct(String publicId) {

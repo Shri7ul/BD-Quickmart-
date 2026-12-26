@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 public record ProductResponse(
         String publicId,
         String name,
+        String nameBn,
         String description,
         String sku,
         Long categoryId,

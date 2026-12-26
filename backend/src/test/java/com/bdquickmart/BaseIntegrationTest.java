@@ -2,7 +2,9 @@ package com.bdquickmart;
 
 import com.bdquickmart.modules.auth.RefreshTokenRepository;
 import com.bdquickmart.modules.catalog.CategoryRepository;
+import com.bdquickmart.modules.catalog.ProductKeywordRepository;
 import com.bdquickmart.modules.catalog.ProductRepository;
+import com.bdquickmart.modules.catalog.SearchSynonymRepository;
 import com.bdquickmart.modules.inventory.InventoryAdjustmentRepository;
 import com.bdquickmart.modules.inventory.InventoryRepository;
 import com.bdquickmart.modules.order.OrderItemRepository;
@@ -62,6 +64,10 @@ public abstract class BaseIntegrationTest {
     @Autowired
     private ProductRepository productRepository;
     @Autowired
+    private ProductKeywordRepository productKeywordRepository;
+    @Autowired
+    private SearchSynonymRepository searchSynonymRepository;
+    @Autowired
     private CategoryRepository categoryRepository;
     @Autowired
     private RiderAvailabilityRepository riderAvailabilityRepository;
@@ -77,6 +83,8 @@ public abstract class BaseIntegrationTest {
         orderRepository.deleteAll();
         inventoryAdjustmentRepository.deleteAll();
         inventoryRepository.deleteAll();
+        productKeywordRepository.deleteAll();
+        searchSynonymRepository.deleteAll();
         productRepository.deleteAll();
         categoryRepository.deleteAll();
         riderAvailabilityRepository.deleteAll();

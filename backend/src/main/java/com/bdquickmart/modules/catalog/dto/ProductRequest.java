@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 /** Admin create/update payload for a product. Prices are authoritative here. */
 public record ProductRequest(
         @NotBlank @Size(max = 180) String name,
+        @Size(max = 180) String nameBn,
         @Size(max = 1000) String description,
         @Size(max = 64) String sku,
         Long categoryId,
@@ -15,4 +16,11 @@ public record ProductRequest(
         @DecimalMin("0.00") BigDecimal discountPrice,
         @Size(max = 500) String imageUrl,
         boolean available) {
+
+    /** Backward-compatible constructor used by existing callers/tests (no Bangla name). */
+    public ProductRequest(String name, String description, String sku, Long categoryId,
+                          BigDecimal basePrice, BigDecimal discountPrice, String imageUrl,
+                          boolean available) {
+        this(name, null, description, sku, categoryId, basePrice, discountPrice, imageUrl, available);
+    }
 }

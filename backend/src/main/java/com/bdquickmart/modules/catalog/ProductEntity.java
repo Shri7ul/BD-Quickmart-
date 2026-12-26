@@ -30,6 +30,10 @@ public class ProductEntity {
     @Column(nullable = false, length = 180)
     private String name;
 
+    /** Optional Bangla display/search name (V5 additive column). */
+    @Column(name = "name_bn", length = 180)
+    private String nameBn;
+
     @Column(length = 1000)
     private String description;
 
@@ -73,8 +77,16 @@ public class ProductEntity {
     public ProductEntity(String publicId, String name, String description, String sku,
                          Long categoryId, BigDecimal basePrice, BigDecimal discountPrice,
                          String imageUrl, boolean available) {
+        this(publicId, name, null, description, sku, categoryId, basePrice, discountPrice,
+                imageUrl, available);
+    }
+
+    public ProductEntity(String publicId, String name, String nameBn, String description, String sku,
+                         Long categoryId, BigDecimal basePrice, BigDecimal discountPrice,
+                         String imageUrl, boolean available) {
         this.publicId = publicId;
         this.name = name;
+        this.nameBn = nameBn;
         this.description = description;
         this.sku = sku;
         this.categoryId = categoryId;
@@ -99,6 +111,10 @@ public class ProductEntity {
 
     public String getName() {
         return name;
+    }
+
+    public String getNameBn() {
+        return nameBn;
     }
 
     public String getDescription() {
@@ -144,7 +160,15 @@ public class ProductEntity {
     public void update(String name, String description, String sku, Long categoryId,
                        BigDecimal basePrice, BigDecimal discountPrice, String imageUrl,
                        boolean available) {
+        update(name, this.nameBn, description, sku, categoryId, basePrice, discountPrice,
+                imageUrl, available);
+    }
+
+    public void update(String name, String nameBn, String description, String sku, Long categoryId,
+                       BigDecimal basePrice, BigDecimal discountPrice, String imageUrl,
+                       boolean available) {
         this.name = name;
+        this.nameBn = nameBn;
         this.description = description;
         this.sku = sku;
         this.categoryId = categoryId;

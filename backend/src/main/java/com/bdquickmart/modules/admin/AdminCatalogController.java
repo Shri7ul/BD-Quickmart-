@@ -3,6 +3,8 @@ package com.bdquickmart.modules.admin;
 import com.bdquickmart.common.api.ApiResponse;
 import com.bdquickmart.common.api.ApiResponses;
 import com.bdquickmart.modules.catalog.CatalogService;
+import com.bdquickmart.modules.catalog.ProductSearchCriteria;
+import com.bdquickmart.modules.catalog.ProductSearchService;
 import com.bdquickmart.modules.catalog.dto.CategoryRequest;
 import com.bdquickmart.modules.catalog.dto.CategoryResponse;
 import com.bdquickmart.modules.catalog.dto.ProductRequest;
@@ -10,6 +12,7 @@ import com.bdquickmart.modules.catalog.dto.ProductResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,9 +33,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminCatalogController {
 
     private final CatalogService catalogService;
+    private final ProductSearchService productSearchService;
 
-    public AdminCatalogController(CatalogService catalogService) {
+    public AdminCatalogController(CatalogService catalogService,
+                                  ProductSearchService productSearchService) {
         this.catalogService = catalogService;
+        this.productSearchService = productSearchService;
     }
 
     @GetMapping("/categories")
@@ -71,11 +77,21 @@ public class AdminCatalogController {
 
     @GetMapping("/products")
     public ApiResponse<List<ProductResponse>> products(
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Boolean availableOnly,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) Boolean inStock,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             HttpServletRequest request) {
-        return ApiResponses.success(catalogService.listProducts(search, categoryId, availableOnly), request);
+        String effectiveQ = (q != null && !q.isBlank()) ? q : search;
+        return ApiResponses.success(productSearchService.search(ProductSearchCriteria.of(
+                effectiveQ, categoryId, minPrice, maxPrice, inStock, availableOnly,
+                sort, page, size)), request);
     }
 
     @GetMapping("/products/{publicId}")
