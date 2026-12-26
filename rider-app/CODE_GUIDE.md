@@ -19,7 +19,7 @@ status (`PICKED_UP`, `OUT_FOR_DELIVERY`, `DELIVERED`, `FAILED_DELIVERY`).
 
 | Item | Value (from `rider-app/pubspec.yaml`) |
 |---|---|
-| Framework | Flutter (Dart 3), app version `0.1.0+2` |
+| Framework | Flutter (Dart 3), app version `0.2.0+3` |
 | Routing | `go_router` ^14.6.2 |
 | State | `provider` ^6.1.5 (`ChangeNotifier` controllers) |
 | HTTP | `dio` ^5.7.0 with custom `ApiClient` (single-flight refresh) |
@@ -391,6 +391,7 @@ erDiagram
         bigint id PK
         varchar public_id
         varchar name
+        varchar name_bn
         boolean is_available
     }
     INVENTORY {
@@ -409,6 +410,8 @@ Flyway migrations (applied out-of-band; the app never runs them):
 | V2 | `backend/src/main/resources/db/migration/V2__commerce_schema.sql` | `categories`, `products`, `inventory`, `inventory_adjustments`, `orders`, `order_items`, `order_status_events`, `rider_availability` |
 | V3 | `backend/src/main/resources/db/migration/V3__wishlist_schema.sql` | `wishlists` |
 | V4 | `backend/src/main/resources/db/migration/V4__inventory_low_stock.sql` | low-stock partial index + `low_stock_products` view |
+| V5 | `backend/src/main/resources/db/migration/V5__search_schema.sql` | `pg_trgm`, `products.name_bn`, trigram GIN indexes, `product_keywords`, `search_synonyms` + small synonym seed |
+| V6 | `backend/src/main/resources/db/migration/V6__recommendation_indexes.sql` | recommendation indexes (`idx_order_items_product`, `idx_orders_customer_status`, `idx_orders_delivered_created`) |
 
 ---
 
@@ -570,8 +573,11 @@ sequenceDiagram
 - **No rider offer/accept/reject flow:** admin assigns directly; the
   localization strings for offers exist but no screen implements them.
 - **`DeliveryAssignment` / `AssignmentStatus` model is unused** (legacy).
-- **Availability does not control assignment:** an offline rider can still be
-  assigned by admin; the backend does not enforce online status.
+- **Assignment now requires the rider to be online:** the backend
+  `OrderService.assignRider` rejects offline riders (409 `BDQM-0413`) and
+  non-active riders (409 `BDQM-0414`) and only accepts `READY_FOR_PICKUP`
+  orders. The rider app itself does not change for this — the rider must
+  toggle Online on the dashboard before an admin can assign a delivery.
 - **Earnings is not a payout calculation:** it shows the sum of delivered
   order `totalAmount` (order value); there is no commission, fee or payout
   model. The screen title is "Earnings" but the label says "Total order value".
@@ -582,7 +588,13 @@ sequenceDiagram
 - **Partial localization:** many labels are hardcoded English.
 - **Stale comment:** `PendingScreen` comment mentions `/home`, but the rider
   route is `/dashboard`.
-- **`rider-app/README.md`** is still the default Flutter template text.
+- **`rider-app/README.md`** was rewritten in Step 2 with real project
+  instructions (no longer the Flutter template).
+- **Version `0.2.0+3`:** only the version bump and the backend assignment rules
+  changed for the rider app in Step 2; the Step 2 Flutter changes were not run
+  in the build environment (no Flutter SDK), so `flutter analyze`/`flutter test`
+  and the v0.2.0 APK build must be run manually (see
+  `installers/RELEASE_NOTES_v0.2.0.md`).
 
 ---
 

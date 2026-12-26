@@ -62,7 +62,7 @@ admin-web/
     │   ├── api/client.ts        Axios ApiClient with bearer token + single-flight refresh
     │   └── config/env.ts        appConfig from VITE_* variables
     ├── pages/                   Dashboard, Orders, Products, Categories, Inventory, LowStock,
-    │                            Riders, Analytics, FeaturePage (unused placeholder)
+    │                            Riders, Analytics
     └── types/index.ts           Shared TypeScript types for API payloads
 ```
 
@@ -117,21 +117,20 @@ admin-web/
 
 | File | What it does | Key classes/functions | Talks to |
 |---|---|---|---|
-| `admin-web/src/features/api/commerce.ts` | Typed API layer (`base = '/admin'`): `categoryApi` (list/get/create/update/remove), `productApi` (list/get/create/update/remove, `ProductInput`, `ProductQuery`), `inventoryApi` (list/get/lowStock/setStock/setThreshold/adjust/history), `orderApi` (list/get/setStatus/assign/availableAssignments/dashboard), `riderApi` (all/eligible/pending/approve/reject), `errorMessage` helper | `categoryApi`, `productApi`, `inventoryApi`, `orderApi`, `riderApi`, `errorMessage` | `apiClient`, backend `/api/v1/admin/**` |
+| `admin-web/src/features/api/commerce.ts` | Typed API layer (`base = '/admin'`): `categoryApi` (list/get/create/update/remove), `productApi` (list/get/create/update/remove, `ProductInput` incl. optional `nameBn`, `ProductQuery` incl. `q`, `categoryId`, `availableOnly`, `minPrice`, `maxPrice`, `inStock`, `sort`, `page`, `size`), `inventoryApi` (list/get/lowStock/setStock/setThreshold/adjust/history), `orderApi` (list/get/setStatus/assign/dashboard), `riderApi` (all/eligible/pending typed `UserResponse[]`/approve/reject), `errorMessage` helper | `categoryApi`, `productApi`, `inventoryApi`, `orderApi`, `riderApi`, `errorMessage` | `apiClient`, backend `/api/v1/admin/**` |
 
 ### C.6 `pages/`
 
 | File | What it does | Key classes/functions | Talks to |
 |---|---|---|---|
 | `admin-web/src/pages/DashboardPage.tsx` | Live snapshot from `orderApi.dashboard()`: Total orders, Pending orders, Revenue (delivered only), Active riders, Low-stock items; Refresh button; Recent orders table linking to `/orders` | `DashboardPage`, `refresh`, `money` | `orderApi.dashboard` |
-| `admin-web/src/pages/OrdersPage.tsx` | Order management: loads all orders (`orderApi.list`) and eligible riders (`riderApi.eligible`); **client-side** search/status filter in `useMemo`; detail panel (`orderApi.get`) with items, totals, customer info, rider, event history; status buttons for `ADMIN_ACTIONS` (CONFIRMED, PREPARING, READY_FOR_PICKUP, CANCELLED) excluding current status; when status is CONFIRMED or READY_FOR_PICKUP shows rider dropdown (name + online/offline) and Assign rider button; `run` helper reloads orders, detail and riders after each action | `OrdersPage`, `rows`, `run` | `orderApi`, `riderApi` |
-| `admin-web/src/pages/ProductsPage.tsx` | Product CRUD: filters (search, category dropdown, availability dropdown) sent to server via `productApi.list`; create/edit form (name, SKU, description, category, base price, discount price, image URL, available) with client validation (name required, basePrice > 0, discountPrice < basePrice); delete with confirm (soft delete on backend) | `ProductsPage`, `openCreate`, `openEdit`, `submit`, `remove` | `productApi`, `categoryApi` |
+| `admin-web/src/pages/OrdersPage.tsx` | Order management: loads all orders (`orderApi.list`) and eligible riders (`riderApi.eligible`); **client-side** search/status filter in `useMemo`; detail panel (`orderApi.get`) with items, totals, customer info, rider, event history; per-status status buttons from `ADMIN_ACTIONS` (PENDING: CONFIRMED, REJECTED, CANCELLED; CONFIRMED: PREPARING, CANCELLED; PREPARING: READY_FOR_PICKUP, CANCELLED; READY_FOR_PICKUP/ASSIGNED: CANCELLED) excluding current status; assign form shown only when status is `READY_FOR_PICKUP` with rider dropdown (name + online/offline) and Assign rider button; server errors shown via `errorMessage(err)` (for example offline rider `BDQM-0413`); `run` helper reloads orders, detail and riders after each action | `OrdersPage`, `rows`, `run` | `orderApi`, `riderApi` |
+| `admin-web/src/pages/ProductsPage.tsx` | Product CRUD: filters (search, category, availability, stock, min/max price) and **sort** (relevance/price_asc/price_desc/name_asc/newest) sent to server via `productApi.list`; create/edit form (name, optional Bangla name `nameBn`, SKU, description, category, base price, discount price, image URL, available) with client validation (name required, basePrice > 0, discountPrice < basePrice); delete with confirm (soft delete on backend) | `ProductsPage`, `openCreate`, `openEdit`, `submit`, `remove` | `productApi`, `categoryApi` |
 | `admin-web/src/pages/CategoriesPage.tsx` | Category CRUD: create/edit form (name, image URL, description, active), table with Edit/Delete; delete blocked by backend while category is in use | `CategoriesPage`, `submit`, `remove` | `categoryApi` |
 | `admin-web/src/pages/InventoryPage.tsx` | Stock console: inventory table (product, on hand, threshold, low-stock health); "Manage" opens panel to set stock + threshold (`inventoryApi.setStock`), apply relative adjustment with required reason (`inventoryApi.adjust`), and view adjustment history (`inventoryApi.history`); link to low-stock page | `InventoryPage`, `run` | `inventoryApi` |
 | `admin-web/src/pages/LowStockPage.tsx` | Low-stock alerts: stats (out of stock, low stock, total alerting) from `LowStockResponse`; search (product/SKU) and status filter (`ALL`/`LOW`/`OUT_OF_STOCK`) sent to server via `inventoryApi.lowStock` on Apply or status change; table with status badge, available flag, updated time; "Set threshold" panel saves via `inventoryApi.setThreshold` | `LowStockPage`, `applyFilters`, `clearFilters`, `saveThreshold` | `inventoryApi.lowStock`, `inventoryApi.setThreshold` |
 | `admin-web/src/pages/RidersPage.tsx` | Rider approval queue and fleet list: loads all riders (`riderApi.all`), filters `PENDING` client-side for the approval table; Approve/Reject buttons call `riderApi.approve` / `riderApi.reject`; "All riders" table shows approval status and online/offline availability | `RidersPage`, `act` | `riderApi` |
 | `admin-web/src/pages/AnalyticsPage.tsx` | Operational analytics from `orderApi.dashboard()`: Orders placed, Awaiting fulfilment, Delivered revenue, Approved riders, Low-stock SKUs; "Demand forecast: Unavailable — Not implemented in Phase 1" | `AnalyticsPage` | `orderApi.dashboard` |
-| `admin-web/src/pages/FeaturePage.tsx` | Reusable "Not yet implemented" placeholder page component (title, description, goal); currently no route in `router.tsx` renders it | `FeaturePage` | — (unused) |
 
 ---
 
@@ -199,9 +198,10 @@ admin-web/
 
 ### D.3 Search, category filter, and sorting
 
-- **Products page:** search, category and availability are **server-side**
-  filters via query parameters (see D.2). No sorting UI; the server's name
-  order is used.
+- **Products page:** search (`q`), category, availability, stock and min/max
+  price are **server-side** filters via query parameters (see D.2), and the
+  sort dropdown sends `sort` (`relevance`, `price_asc`, `price_desc`,
+  `name_asc`, `newest`) to the backend. The list shows optional `nameBn`.
 - **Orders page:** search (matches `publicId`, `customerName`, `contactPhone`
   in memory) and status dropdown are **client-side** filters in the `useMemo`
   over the full `orderApi.list()` result (`GET /api/v1/admin/orders`). No
@@ -272,9 +272,10 @@ DELIVERED, CANCELLED, REJECTED, FAILED_DELIVERY → terminal
 - **Admin/operational roles** may set any state allowed by the machine
   **except** the four rider-only statuses `PICKED_UP`, `OUT_FOR_DELIVERY`,
   `DELIVERED`, `FAILED_DELIVERY` (backend throws FORBIDDEN). The UI's
-  `ADMIN_ACTIONS` array in `OrdersPage.tsx` is
-  `['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'CANCELLED']` and hides the
-  button matching the current status.
+  `ADMIN_ACTIONS` in `OrdersPage.tsx` is a per-status map:
+  PENDING → CONFIRMED, REJECTED, CANCELLED; CONFIRMED → PREPARING, CANCELLED;
+  PREPARING → READY_FOR_PICKUP, CANCELLED; READY_FOR_PICKUP / ASSIGNED →
+  CANCELLED. It hides the button matching the current status.
 - **Rider** may only set `PICKED_UP`, `OUT_FOR_DELIVERY`, `DELIVERED`,
   `FAILED_DELIVERY` on orders assigned to them (rider app
   `DeliveryScreen`).
@@ -288,15 +289,17 @@ DELIVERED, CANCELLED, REJECTED, FAILED_DELIVERY → terminal
    `riderApi.eligible()` → `GET /api/v1/admin/riders/eligible`
    (`AdminRiderController.eligible` → `RiderService.eligibleRiders`, ACTIVE
    only, each with `online`). The assign form appears only when the selected
-   order's status is `CONFIRMED` or `READY_FOR_PICKUP`.
+   order's status is `READY_FOR_PICKUP`.
 2. Admin selects a rider and clicks "Assign rider" → `orderApi.assign` →
    `POST /api/v1/admin/orders/{publicId}/assign` `{riderPublicId}` →
    `AdminOrderController.assign` → `OrderService.assignRider`: order status
-   must be `CONFIRMED` or `READY_FOR_PICKUP`; rider must be role `RIDER` with
-   status `ACTIVE`; rider must have no active deliveries (counted in
+   must be `READY_FOR_PICKUP`; rider must be role `RIDER` with status `ACTIVE`
+   (else 409 `BDQM-0414`); rider must be online in `rider_availability` (else
+   409 `BDQM-0413`); rider must have no active deliveries (counted in
    `ASSIGNED`, `PICKED_UP`, `OUT_FOR_DELIVERY`) — otherwise `CONFLICT`. The
    order becomes `ASSIGNED` with `riderId`/`assignedAt` and event "Rider
-   assigned: <name>". `run` reloads orders, detail and riders.
+   assigned: <name>". `run` reloads orders, detail and riders; errors are
+   shown via `errorMessage(err)`.
 3. **Rider app:** `GET /api/v1/rider/orders/assigned` shows the order on the
    Dashboard/Assignments screens; `DeliveryScreen` sends
    `POST /api/v1/rider/orders/{publicId}/status` for `PICKED_UP`,
@@ -305,8 +308,8 @@ DELIVERED, CANCELLED, REJECTED, FAILED_DELIVERY → terminal
    or reloading the page re-fetches `orderApi.list()`/`orderApi.get()` and the
    dashboard. The order status badge updates to `PICKED_UP`,
    `OUT_FOR_DELIVERY`, `DELIVERED`, etc., and the event history shows each
-   step. `GET /api/v1/admin/orders/assignments/available` exists in
-   `orderApi.availableAssignments` but is not called by any page.
+   step. `GET /api/v1/admin/orders/assignments/available` still exists on the
+   backend but is no longer used by the admin web.
 
 ### D.8 Wishlist, reorder, low-stock alert
 
@@ -373,7 +376,7 @@ Base URL: `appConfig.apiBaseUrl` (`VITE_API_BASE_URL`, local default
 | POST | `/api/v1/admin/categories` | same four roles | `AdminCatalogController.createCategory` | `CatalogService.createCategory` | categories |
 | PUT | `/api/v1/admin/categories/{publicId}` | same four roles | `AdminCatalogController.updateCategory` | `CatalogService.updateCategory` | categories |
 | DELETE | `/api/v1/admin/categories/{publicId}` | same four roles | `AdminCatalogController.deleteCategory` | `CatalogService.deleteCategory` | categories, products (in-use check) |
-| GET | `/api/v1/admin/products` | same four roles | `AdminCatalogController.products` | `CatalogService.listProducts` | products, categories, inventory |
+| GET | `/api/v1/admin/products` | same four roles | `AdminCatalogController.products` | `ProductSearchService.search` | products, categories, inventory, product_keywords, search_synonyms |
 | GET | `/api/v1/admin/products/{publicId}` | same four roles | `AdminCatalogController.product` | `CatalogService.getProduct` | products, categories, inventory |
 | POST | `/api/v1/admin/products` | same four roles | `AdminCatalogController.createProduct` | `CatalogService.createProduct` | products, inventory, categories |
 | PUT | `/api/v1/admin/products/{publicId}` | same four roles | `AdminCatalogController.updateProduct` | `CatalogService.updateProduct` | products, categories, inventory |
@@ -397,9 +400,10 @@ Base URL: `appConfig.apiBaseUrl` (`VITE_API_BASE_URL`, local default
 | POST | `/api/v1/admin/riders/{publicId}/approve` | `PERM_APPROVE_RIDERS` | `AdminRiderController.approve` | `AuthService.approveRider` | users |
 | POST | `/api/v1/admin/riders/{publicId}/reject` | `PERM_APPROVE_RIDERS` | `AdminRiderController.reject` | `AuthService.rejectRider` | users |
 
-`orderApi.availableAssignments` and `riderApi.pending` are defined in
-`commerce.ts` but not called by any page; the routes still exist on the
-backend.
+`orderApi.availableAssignments` was removed from `commerce.ts` in Step 2
+(unused; the backend route still exists). `riderApi.pending` is typed
+`UserResponse[]` and is not called by any page (RidersPage uses `riderApi.all`
+and filters PENDING client-side).
 
 ---
 
@@ -439,6 +443,7 @@ erDiagram
     PRODUCTS ||--|| INVENTORY : "has stock"
     PRODUCTS ||--o{ INVENTORY_ADJUSTMENTS : "audited by"
     PRODUCTS ||--o{ ORDER_ITEMS : "snapshotted in"
+    PRODUCTS ||--o{ PRODUCT_KEYWORDS : "has search keywords"
     ORDERS ||--|{ ORDER_ITEMS : "contains"
     ORDERS ||--o{ ORDER_STATUS_EVENTS : "records"
 
@@ -470,12 +475,23 @@ erDiagram
         bigint id PK
         varchar public_id
         varchar name
+        varchar name_bn
         varchar sku
         bigint category_id FK
         numeric base_price
         numeric discount_price
         boolean is_available
         timestamptz deleted_at
+    }
+    PRODUCT_KEYWORDS {
+        bigint id PK
+        bigint product_id FK
+        varchar keyword
+    }
+    SEARCH_SYNONYMS {
+        bigint id PK
+        varchar term
+        varchar mapped_term
     }
     INVENTORY {
         bigint id PK
@@ -535,6 +551,8 @@ Flyway migrations (applied out-of-band; the app never runs them):
 | V2 | `backend/src/main/resources/db/migration/V2__commerce_schema.sql` | `categories`, `products`, `inventory`, `inventory_adjustments`, `orders`, `order_items`, `order_status_events`, `rider_availability` |
 | V3 | `backend/src/main/resources/db/migration/V3__wishlist_schema.sql` | `wishlists` |
 | V4 | `backend/src/main/resources/db/migration/V4__inventory_low_stock.sql` | low-stock partial index + `low_stock_products` view |
+| V5 | `backend/src/main/resources/db/migration/V5__search_schema.sql` | `pg_trgm`, `products.name_bn`, trigram GIN indexes, `product_keywords`, `search_synonyms` + small synonym seed |
+| V6 | `backend/src/main/resources/db/migration/V6__recommendation_indexes.sql` | recommendation indexes (`idx_order_items_product`, `idx_orders_customer_status`, `idx_orders_delivered_created`) |
 
 ---
 
@@ -714,10 +732,12 @@ sequenceDiagram
 - **Order lifecycle:** `/orders` → Details (`GET /api/v1/admin/orders/{publicId}`)
   → click CONFIRMED → `POST /api/v1/admin/orders/{publicId}/status` `{status:
   "CONFIRMED", note}` → 200; then PREPARING, READY_FOR_PICKUP.
-- **Assign rider:** with status CONFIRMED or READY_FOR_PICKUP select rider →
-  Assign rider → `POST /api/v1/admin/orders/{publicId}/assign`
-  `{riderPublicId}` → 200 with status `ASSIGNED`. The dropdown is filled from
-  `GET /api/v1/admin/riders/eligible`.
+- **Assign rider:** with status READY_FOR_PICKUP select rider → Assign rider
+  → `POST /api/v1/admin/orders/{publicId}/assign` `{riderPublicId}` → 200 with
+  status `ASSIGNED`. The dropdown is filled from
+  `GET /api/v1/admin/riders/eligible`; an offline rider returns 409
+  `BDQM-0413` and a non-active rider 409 `BDQM-0414`, shown in the page error
+  box.
 - **Rider approval:** `/riders` → Approve → `POST
   /api/v1/admin/riders/{publicId}/approve` → user status ACTIVE; the rider
   appears in the eligible list for assignment.
@@ -745,27 +765,14 @@ sequenceDiagram
 - **No customer or rider management pages** other than rider approval; there
   is no UI to provision privileged users (`POST /api/v1/admin/users/provision`
   exists on the backend but has no page).
-- **`REJECTED` order status is not offered in the UI:** `OrdersPage`
-  `ADMIN_ACTIONS` is `CONFIRMED`, `PREPARING`, `READY_FOR_PICKUP`, `CANCELLED`;
-  the backend state machine also allows `PENDING → REJECTED` via the API.
 - **Admin pages do not auto-refresh/poll:** order status changes made by
   riders appear only after a manual reload or clicking Details/Refresh.
 - **Client-side filtering on Orders page:** it loads all orders
   (`orderApi.list()`) and filters search/status in memory; there is no order
-  pagination or server-side order search.
-- **No sorting controls** anywhere; lists use backend order.
-- **`FeaturePage.tsx` is unused** (no route renders it), and
-  `orderApi.availableAssignments` / `riderApi.pending` are defined in
-  `commerce.ts` but not called by any page.
-- **Type mismatch:** `riderApi.pending` is typed `RiderEligibility[]` but the
-  backend `GET /api/v1/admin/riders/pending` returns `UserResponse[]` (no
-  `online` field). The call is currently unused.
+  pagination or server-side order search. **Products** filters and sort are
+  server-side; other lists use backend order.
 - **Dev fallback literal:** `env.ts` keeps `'http://localhost:8080/api/v1'`
   as a `??` fallback, which remains in the built bundle when env is missing.
-- **Stale README section:** `admin-web/README.md` says there is "No
-  rider-approval UI" and "No deployment has been performed", but the current
-  code has `RidersPage` wired at `/riders` and a Vercel deployment config with
-  live origin `https://bdquickmart.vercel.app`.
 - **Category/Product "Status" column reuses `StatusBadge`** with
   `CONFIRMED`/`CANCELLED` to display active/inactive, which is a visual reuse
   of order status tones rather than real category/product statuses.
@@ -788,7 +795,8 @@ sequenceDiagram
 | Shared types | `admin-web/src/types/index.ts` |
 | Dashboard cards and recent orders | `admin-web/src/pages/DashboardPage.tsx` |
 | Order lifecycle buttons and rider assignment UI | `admin-web/src/pages/OrdersPage.tsx` (`ADMIN_ACTIONS`) |
-| Product CRUD form | `admin-web/src/pages/ProductsPage.tsx` |
+| Product CRUD form, filters and sort | `admin-web/src/pages/ProductsPage.tsx` |
+| Admin API wrappers / types | `admin-web/src/features/api/commerce.ts`, `admin-web/src/types/index.ts` |
 | Category CRUD form | `admin-web/src/pages/CategoriesPage.tsx` |
 | Stock set/adjust/history UI | `admin-web/src/pages/InventoryPage.tsx` |
 | Low-stock filters and threshold editing | `admin-web/src/pages/LowStockPage.tsx` |

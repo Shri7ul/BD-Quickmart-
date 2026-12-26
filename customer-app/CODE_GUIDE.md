@@ -18,7 +18,7 @@ switch Bangla/English, and sign in/out.
 
 | Item | Value (from `customer-app/pubspec.yaml`) |
 |---|---|
-| Framework | Flutter (Dart 3), app version `0.1.0+2` |
+| Framework | Flutter (Dart 3), app version `0.2.0+3` |
 | Routing | `go_router` ^14.6.2 (`createAppRouter`, redirects by auth status) |
 | State | `provider` ^6.1.5 with `ChangeNotifier` controllers |
 | HTTP | `dio` ^5.7.0 with a custom `ApiClient` (single-flight token refresh) |
@@ -55,14 +55,15 @@ customer-app/
 │   │   └── widgets/             AppScaffold, EmptyState, ErrorState, CustomerNav, LoadingIndicator
 │   └── features/
 │       ├── auth/                AuthApi, models, AuthController, login/register/pending/splash screens
-│       ├── catalog/             CatalogApi, CategoryModel, ProductModel
-│       ├── home/                HomeScreen + reusable ProductCard
-│       ├── products/            ProductsScreen (search/filter/sort), ProductDetailScreen
+│       ├── catalog/             CatalogApi (products, suggest, recommendations), CategoryModel, ProductModel
+│       ├── chat/                ChatApi, chat models, ChatScreen (AI assistant)
+│       ├── home/                HomeScreen + ProductCard + Buy again / Popular strips + AI entry
+│       ├── products/            ProductsScreen (search/suggest/filters/backend sort), ProductDetailScreen (FBT)
 │       ├── cart/                CartController (local), CartScreen, CheckoutScreen
 │       ├── orders/              OrderApi, order models, OrdersScreen, OrderDetailScreen, ReorderScreen
 │       ├── wishlist/            WishlistApi, models, WishlistController, WishlistScreen
 │       └── profile/             ProfileScreen (account, language, sign out)
-└── test/                        Widget/unit tests: app, auth, catalog, order, wishlist
+└── test/                        Widget/unit tests: app, auth, catalog, order, wishlist, features (Step 2)
 ```
 
 ---
@@ -109,11 +110,14 @@ customer-app/
 
 | File | What it does | Key classes/functions | Talks to |
 |---|---|---|---|
-| `customer-app/lib/features/catalog/data/catalog_api.dart` | Customer catalog calls: categories, products (optional `search`, `categoryId`), product detail | `CatalogApi.categories` (GET `/customer/categories`), `products` (GET `/customer/products`), `product` (GET `/customer/products/{publicId}`) | Backend customer catalog |
-| `customer-app/lib/features/catalog/domain/catalog_models.dart` | Models mirroring backend `CategoryResponse` / `ProductResponse` (prices, `available`, `stockQuantity`, `inStock`) | `CategoryModel.fromJson`, `ProductModel.fromJson` | `CatalogApi`, cart, wishlist |
-| `customer-app/lib/features/home/presentation/home_screen.dart` | Home: loads categories + all products once; local search/category filter (`_filtered`); shows first 6 products in a grid; reusable `ProductCard` with Add button and wishlist heart; badge with cart item count; pull-to-refresh | `HomeScreen`, `_HomeScreenState._load`, `_filtered`, `ProductCard` | `CatalogApi`, `CartController`, `WishlistController` |
-| `customer-app/lib/features/products/presentation/products_screen.dart` | Full catalogue: search box (server call on submit/Apply), category dropdown (server `categoryId`), sort dropdown (client-side `_sorted`: name / price low-high / price high-low), grid of `ProductCard` | `ProductsScreen`, `_ProductsScreenState._load`, `_sorted` | `CatalogApi`, `CartController` |
-| `customer-app/lib/features/products/presentation/product_detail_screen.dart` | Product detail: image, category, effective/base price, description, live stock text, Add to cart, Save to wishlist, Go to cart | `ProductDetailScreen`, `_ProductDetailScreenState._load` | `CatalogApi`, `CartController`, `WishlistController` |
+| `customer-app/lib/features/catalog/data/catalog_api.dart` | Customer catalog calls: categories, products (`q`, `categoryId`, `minPrice`, `maxPrice`, `inStock`, `sort`, `page`, `size`), suggestions (`suggest`), product detail, recommendations (`frequentlyBoughtTogether`, `buyAgain`, `popular`) | `CatalogApi.categories`, `products`, `suggest`, `product`, `frequentlyBoughtTogether`, `buyAgain`, `popular` | Backend customer catalog/recommendations |
+| `customer-app/lib/features/catalog/domain/catalog_models.dart` | Models mirroring backend `CategoryResponse` / `ProductResponse` (prices, `available`, `stockQuantity`, `inStock`, optional `nameBn`) | `CategoryModel.fromJson`, `ProductModel.fromJson` | `CatalogApi`, cart, wishlist |
+| `customer-app/lib/features/chat/data/chat_api.dart` | AI chat calls: `status()` GET `/ai/status`; `send(message, history)` POST `/customer/chat` | `ChatApi.status`, `ChatApi.send` | Backend AI |
+| `customer-app/lib/features/chat/domain/chat_models.dart` | Models: `ChatProduct`, `ChatReply` (`reply`, `products`, `suggestedActions`), `ChatTurn`, `AiStatus` | `fromJson` factories | `ChatScreen` |
+| `customer-app/lib/features/chat/presentation/chat_screen.dart` | AI assistant chat: status check (disabled → unavailable message, no composer), message bubbles, typing indicator, product cards (tap → detail, Add to cart), action chips (`view_products`, `view_orders`, `retry`), rate-limit/generic error states, 500-char limit | `ChatScreen`, `_send`, `_retry` | `ChatApi`, `CartController` |
+| `customer-app/lib/features/home/presentation/home_screen.dart` | Home: loads categories + products once, best-effort **Buy again** / **Popular now** strips, AI entry card only when `/ai/status` enabled; local search/category filter (`_filtered`); first 6 products in a grid; reusable `ProductCard` with Add button and wishlist heart; badge with cart item count; pull-to-refresh | `HomeScreen`, `_HomeScreenState._load`, `_filtered`, `_RecommendationStrip`, `ProductCard` | `CatalogApi`, `ChatApi`, `CartController`, `WishlistController` |
+| `customer-app/lib/features/products/presentation/products_screen.dart` | Full catalogue: search box with 300 ms debounced **server suggestions** (`CatalogApi.suggest`), category dropdown, sort dropdown (server-side `relevance`/`name_asc`/`price_asc`/`price_desc`/`newest`), min/max price fields, in-stock chip, Apply filters; grid of `ProductCard` | `ProductsScreen`, `_ProductsScreenState._load`, `_onSearchChanged`, `_applySuggestion` | `CatalogApi`, `CartController` |
+| `customer-app/lib/features/products/presentation/product_detail_screen.dart` | Product detail: image, category, effective/base price, description, live stock text, Add to cart, Save to wishlist, Go to cart, **Frequently bought together** strip (tap → detail, button → add to cart) | `ProductDetailScreen`, `_ProductDetailScreenState._load` | `CatalogApi`, `CartController`, `WishlistController` |
 
 ### C.4 `features/cart/`
 
@@ -151,6 +155,7 @@ customer-app/
 | `customer-app/test/catalog_test.dart` | Catalog model/API tests | — | Catalog feature |
 | `customer-app/test/order_test.dart` | Order model/API tests | — | Orders feature |
 | `customer-app/test/wishlist_test.dart` | Wishlist tests | — | Wishlist feature |
+| `customer-app/test/features_test.dart` | Step 2 tests: `CatalogApi` query/sort/suggest parsing, `ChatApi` payload/reply parsing; widget tests for chat send + product card + add to cart, 429 rate-limit state, disabled state hiding composer, home recommendation strips + AI entry visibility, debounced suggestions + apply (not run in the Step 2 environment because Flutter was unavailable) | — | Search, recommendations, chat |
 
 ---
 
@@ -209,21 +214,27 @@ customer-app/
 
 - **Home screen:** `_HomeScreenState._filtered` filters the already-loaded
   list in memory by category chip (`categoryId`) and case-insensitive name
-  contains (`_search`). No new request while typing.
-- **Products screen — search:** typing changes `_search`; the server request
-  is sent only when the user presses Enter (`onSubmitted`) or the
-  "Apply search" button (`_load`). `CatalogApi.products(search:)` calls
-  `GET /api/v1/customer/products?search=<text>` — filtering happens on the
-  **backend**.
-- **Products screen — category:** dropdown change calls `_load()` with
-  `categoryId=<id>` → backend filter.
-- **Products screen — sorting:** `_ProductsScreenState._sorted` sorts the
-  fetched list in the **client**: `price_asc` / `price_desc` by
-  `effectivePrice`, default `name` A–Z. The backend has no sort parameter and
-  always returns name order (`OrderByNameAsc`). Changing the sort dropdown
-  sends no request.
-- **Bangla line:** সাজানো (sorting) অ্যাপের ভেতরে হয়, সার্ভারে নয়; খোঁজা
-  (search) ও ক্যাটাগরি ফিল্টার সার্ভারে হয়।
+  contains (`_search`). No new request while typing. It also loads **Buy
+  again** and **Popular now** via `CatalogApi.buyAgain()` / `CatalogApi.popular()`
+  (best-effort, hidden when empty).
+- **Products screen — search:** typing updates `_search`; after 300 ms the
+  app calls `CatalogApi.suggest(query)` → `GET /api/v1/customer/products/suggest?q=`
+  and shows up to 8 suggestions; tapping one fills the field and reloads.
+  Pressing Enter or **Apply filters** calls `_load()` →
+  `CatalogApi.products(q:, categoryId:, minPrice:, maxPrice:, inStock:, sort:)`
+  → `GET /api/v1/customer/products` — typo-tolerant, Bangla/Banglish synonyms
+  and all filters/sorting happen on the **backend**.
+- **Products screen — category/price/stock:** category dropdown, min/max price
+  fields and in-stock chip are sent as query parameters on Apply.
+- **Products screen — sorting:** the sort dropdown sends `sort` to the backend
+  (`''` → relevance default, `name_asc`, `price_asc`, `price_desc`, `newest`);
+  no client-side sorting remains. Unknown sort values are rejected by the
+  backend with HTTP 400.
+- **Product detail:** also loads **Frequently bought together** via
+  `CatalogApi.frequentlyBoughtTogether(publicId)`; tapping opens detail, the
+  button adds to the local cart.
+- **Bangla line:** খোঁজা, সাজানো, দাম/স্টক ফিল্টার ও সাজেশন সবই এখন সার্ভারে
+  হয়; অ্যাপ শুধু ফলাফল দেখায়।
 
 ### D.4 Product detail, add to cart, cart update
 
@@ -349,6 +360,48 @@ Not applicable to the customer app. Customers do not see or change rider
 online/offline state. (Rider availability lives in the rider app and backend
 `/api/v1/rider/availability`; admin sees it on the Riders page.)
 
+### D.11 Recommendations in the app (Step 2)
+
+- **Home:** `HomeScreen._load` calls `CatalogApi.buyAgain()` →
+  `GET /api/v1/customer/recommendations/buy-again` and `CatalogApi.popular()`
+  → `GET /api/v1/customer/products/popular` (best-effort; failures are
+  ignored). Non-empty results render horizontal `_RecommendationStrip`
+  sections "Buy again" and "Popular now"; tapping a card opens
+  `/home/products/{publicId}`, the card button adds to `CartController`.
+- **Product detail:** `ProductDetailScreen._load` calls
+  `CatalogApi.frequentlyBoughtTogether(publicId)` →
+  `GET /api/v1/customer/products/{publicId}/frequently-bought-together` and
+  shows a horizontal strip; tapping opens detail, the add button calls
+  `CartController.add` and shows a SnackBar. The body is scrollable so the
+  strip fits below the product info.
+- Strings live in `customer-app/lib/core/localization/app_localizations.dart`
+  (`buyAgain`, `popularNow`, `frequentlyBoughtTogether`, `addToCart`).
+
+### D.12 AI chat screen (Step 2)
+
+1. **Entry visibility:** `HomeScreen._load` calls `ChatApi.status()` →
+   `GET /api/v1/ai/status`; the "AI assistant" card is shown only when
+   `enabled == true` and navigates to `/home/chat` (`AppRoutes.chat`,
+   `customer-app/lib/core/router/app_router.dart`).
+2. **Status check in chat:** `ChatScreen` also loads status; if disabled it
+   shows `chatUnavailable` and hides the composer.
+3. **Send:** `ChatScreen._send` appends the user bubble, shows a typing
+   indicator, and calls `ChatApi.send(message, history)` →
+   `POST /api/v1/customer/chat` with `{message, history}` (history keeps prior
+   user/assistant turns). Message length is limited to 500 chars in the
+   `TextField`.
+4. **Render reply:** assistant bubble + product cards (`ChatProduct`):
+   tapping a card goes to `${AppRoutes.products}/${id}`; the button adds a
+   `ProductModel` to `CartController` or shows "Out of stock". Suggested action
+   chips: `view_products` → products screen, `view_orders` → orders screen,
+   `retry` → resend last message, `add_to_cart` is handled by the card button.
+5. **Errors:** HTTP 429 shows the rate-limit message (`chatRateLimited`);
+   other errors show `chatError` with a "Try again" button. All strings exist
+   in Bangla and English in `app_localizations.dart`.
+6. **Tests:** `customer-app/test/features_test.dart` covers send + product
+   card + add to cart, 429 message, and disabled state (written but not run in
+   the Step 2 environment).
+
 ---
 
 ## E. API Endpoints Used by the Customer App
@@ -365,8 +418,14 @@ register/login/refresh send `Authorization: Bearer <accessToken>`.
 | POST | `/api/v1/auth/logout` | Authenticated | `AuthController.logout` | `AuthService.logout` | refresh_tokens, users |
 | GET | `/api/v1/auth/me` | Authenticated | `AuthController.me` | `AuthService.me` | users |
 | GET | `/api/v1/customer/categories` | `ROLE_CUSTOMER` | `CustomerCatalogController.categories` | `CatalogService.listCategories(activeOnly=true)` | categories |
-| GET | `/api/v1/customer/products` | `ROLE_CUSTOMER` | `CustomerCatalogController.products` | `CatalogService.listCustomerProducts` | products, categories, inventory |
+| GET | `/api/v1/customer/products` | `ROLE_CUSTOMER` | `CustomerCatalogController.products` | `ProductSearchService.search` | products, categories, inventory, product_keywords, search_synonyms |
+| GET | `/api/v1/customer/products/suggest` | `ROLE_CUSTOMER` | `CustomerCatalogController.suggest` | `ProductSearchService.suggest` | products, inventory, product_keywords, search_synonyms |
 | GET | `/api/v1/customer/products/{publicId}` | `ROLE_CUSTOMER` | `CustomerCatalogController.product` | `CatalogService.getProduct` | products, categories, inventory |
+| GET | `/api/v1/customer/products/{publicId}/frequently-bought-together` | `ROLE_CUSTOMER` | `CustomerRecommendationController.frequentlyBoughtTogether` | `RecommendationService.frequentlyBoughtTogether` | orders, order_items, products, categories, inventory |
+| GET | `/api/v1/customer/products/popular` | `ROLE_CUSTOMER` | `CustomerRecommendationController.popular` | `RecommendationService.popular` | orders, order_items, products, categories, inventory |
+| GET | `/api/v1/customer/recommendations/buy-again` | `ROLE_CUSTOMER` | `CustomerRecommendationController.buyAgain` | `RecommendationService.buyAgain` | orders, order_items, products, categories, inventory |
+| GET | `/api/v1/ai/status` | Public | `AiStatusController.status` | `AiChatService.status` | none |
+| POST | `/api/v1/customer/chat` | `ROLE_CUSTOMER` | `CustomerChatController.chat` | `AiChatService.chat` | products, categories, inventory, orders, order_items, order_status_events, users (read-only via tools) |
 | POST | `/api/v1/customer/checkout` | `ROLE_CUSTOMER` | `CustomerOrderController.checkout` | `OrderService.checkout` | orders, order_items, order_status_events, inventory, inventory_adjustments, products |
 | GET | `/api/v1/customer/orders` | `ROLE_CUSTOMER` | `CustomerOrderController.orders` | `OrderService.listForCustomer` | orders, order_items, order_status_events |
 | GET | `/api/v1/customer/orders/page` | `ROLE_CUSTOMER` | `CustomerOrderController.ordersPage` | `OrderService.listForCustomerPaged` | orders, order_items, order_status_events |
@@ -417,6 +476,7 @@ erDiagram
     PRODUCTS ||--|| INVENTORY : "has stock"
     PRODUCTS ||--o{ ORDER_ITEMS : "snapshotted in"
     PRODUCTS ||--o{ WISHLISTS : "saved in"
+    PRODUCTS ||--o{ PRODUCT_KEYWORDS : "has search keywords"
     ORDERS ||--|{ ORDER_ITEMS : "contains"
     ORDERS ||--o{ ORDER_STATUS_EVENTS : "records"
 
@@ -447,10 +507,21 @@ erDiagram
         bigint id PK
         varchar public_id
         varchar name
+        varchar name_bn
         bigint category_id FK
         numeric base_price
         numeric discount_price
         boolean is_available
+    }
+    PRODUCT_KEYWORDS {
+        bigint id PK
+        bigint product_id FK
+        varchar keyword
+    }
+    SEARCH_SYNONYMS {
+        bigint id PK
+        varchar term
+        varchar mapped_term
     }
     INVENTORY {
         bigint id PK
@@ -499,6 +570,8 @@ Flyway migrations (applied out-of-band; the app never runs them):
 | V2 | `backend/src/main/resources/db/migration/V2__commerce_schema.sql` | `categories`, `products`, `inventory`, `inventory_adjustments`, `orders`, `order_items`, `order_status_events`, `rider_availability` |
 | V3 | `backend/src/main/resources/db/migration/V3__wishlist_schema.sql` | `wishlists` |
 | V4 | `backend/src/main/resources/db/migration/V4__inventory_low_stock.sql` | low-stock partial index + `low_stock_products` view |
+| V5 | `backend/src/main/resources/db/migration/V5__search_schema.sql` | `pg_trgm`, `products.name_bn`, trigram GIN indexes, `product_keywords`, `search_synonyms` + small synonym seed |
+| V6 | `backend/src/main/resources/db/migration/V6__recommendation_indexes.sql` | recommendation indexes (`idx_order_items_product`, `idx_orders_customer_status`, `idx_orders_delivered_created`) |
 
 ---
 
@@ -674,13 +747,15 @@ sequenceDiagram
 - **No online payment:** checkout is COD only (`paymentMethod: 'COD'`).
 - **No push notifications.**
 - **No rider tracking map / GPS.**
-- **No product pagination** and no infinite scroll on catalog.
+- **No product list paging UI:** the backend accepts `page`/`size`, but the
+  customer screens still request one page and show the returned list.
 - **No server cart:** cart is local to the device; clearing app data or using
   another device loses it.
 - **Partial localization:** many screens have hardcoded English text
   (`HomeScreen`, `ProductsScreen`, `CartScreen`, `CheckoutScreen`, `OrdersScreen`,
-  `WishlistScreen`, etc.); `AppLocalizations` covers navigation and some common
-  labels. Login/Register fields are mostly English.
+  `WishlistScreen`, etc.); `AppLocalizations` covers navigation, some common
+  labels and the Step 2 chat/recommendation strings. Login/Register fields are
+  mostly English.
 - **No order cancellation button** for the customer; cancellation is done by
   the admin/operational side (backend `POST /api/v1/admin/orders/{publicId}/status`).
 - **No password reset / email verification / OTP.**
@@ -690,8 +765,13 @@ sequenceDiagram
 - **Delivery fee display is duplicated:** the app hardcodes `40` and `1000` in
   `CartController`; if the backend changes these constants, the cart summary
   would be stale until the server order response is shown.
-- **`customer-app/README.md`** is still the default Flutter template text (no
-  project-specific run instructions).
+- **Step 2 verification gap:** the Step 2 changes (search suggestions, filters,
+  backend sort, recommendation strips, AI chat screen) and the new
+  `customer-app/test/features_test.dart` were written in an environment without
+  the Flutter SDK, so `flutter analyze`, `flutter test` and the v0.2.0 APK
+  build still have to be run manually (see `installers/RELEASE_NOTES_v0.2.0.md`).
+- **`customer-app/README.md`** was rewritten in Step 2 with real project
+  instructions and is no longer the Flutter template.
 
 ---
 
@@ -709,6 +789,8 @@ sequenceDiagram
 | Home screen and product card | `customer-app/lib/features/home/presentation/home_screen.dart` |
 | Product search/filter/sort | `customer-app/lib/features/products/presentation/products_screen.dart` |
 | Product detail | `customer-app/lib/features/products/presentation/product_detail_screen.dart` |
+| AI chat screen / API / models | `customer-app/lib/features/chat/presentation/chat_screen.dart`, `customer-app/lib/features/chat/data/chat_api.dart`, `customer-app/lib/features/chat/domain/chat_models.dart` |
+| Recommendations UI | `customer-app/lib/features/home/presentation/home_screen.dart`, `customer-app/lib/features/products/presentation/product_detail_screen.dart` |
 | Catalog API calls / models | `customer-app/lib/features/catalog/data/catalog_api.dart`, `customer-app/lib/features/catalog/domain/catalog_models.dart` |
 | Cart rules, totals, persistence key | `customer-app/lib/features/cart/state/cart_controller.dart` |
 | Cart and checkout UI | `customer-app/lib/features/cart/presentation/cart_screen.dart`, `checkout_screen.dart` |

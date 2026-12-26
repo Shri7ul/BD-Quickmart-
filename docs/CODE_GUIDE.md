@@ -25,18 +25,24 @@ Each part also has its own detailed guide:
 ## A. Purpose and Tech Stack
 
 **What BD QuickMart does (only what is implemented):** customers register and
-log in, browse categories and products, search/filter/sort, keep a local cart,
-place COD orders, view paged order history, reorder, keep a wishlist, track
-order status (5-second polling), and switch Bangla/English. Riders register
-(pending admin approval), sign in, set online/offline availability, view
-assigned deliveries, and update delivery status. Admin staff manage
-categories/products, stock and low-stock thresholds, order lifecycle, rider
-approval and rider assignment, and see dashboard numbers.
+log in, browse categories and products, search with typo tolerance and
+Bangla/Banglish synonyms, filter (category, price range, in stock) and sort
+server-side, keep a local cart, place COD orders, view paged order history,
+reorder, keep a wishlist, see recommendations ("Buy again", "Popular now",
+"Frequently bought together"), track order status (5-second polling), chat with
+the Groq AI shopping assistant (when enabled), and switch Bangla/English.
+Riders register (pending admin approval), sign in, set online/offline
+availability, view assigned deliveries, and update delivery status. Admin
+staff manage categories/products (including Bangla name, filters and sorting),
+stock and low-stock thresholds, order lifecycle (including rejecting PENDING
+orders), rider approval and rider assignment, and see dashboard numbers. An
+opt-in demo seeder creates clearly labelled demo data and can clean it up.
 
 | Layer | Technology (from actual files) |
 |---|---|
 | Backend | Java 21, Spring Boot 3.5.6, Maven (`backend/pom.xml`); modules: web, validation, security, data-jpa, actuator, websocket, flyway, springdoc-openapi 2.8.13; jjwt 0.12.6; PostgreSQL driver 42.7.7 |
-| Database | Supabase PostgreSQL 17; schema via Flyway SQL files V1–V4 in `backend/src/main/resources/db/migration/` applied out-of-band (`spring.flyway.enabled=false` by default) |
+| Database | Supabase PostgreSQL 17; schema via Flyway SQL files V1–V6 in `backend/src/main/resources/db/migration/` applied out-of-band (`spring.flyway.enabled=false` by default); `pg_trgm` trigram search indexes (V5) and recommendation indexes (V6) |
+| AI assistant | Groq OpenAI-compatible chat completions (`GROQ_BASE_URL`, default `https://api.groq.com/openai/v1`), model `GROQ_MODEL` (default `openai/gpt-oss-120b`), tool calling via JDK `HttpClient` (`GroqClient`), disabled unless `AI_ENABLED=true` and `GROQ_API_KEY` is set |
 | Auth | Stateless JWT (HS256) access token (900 s) + rotating refresh token (604800 s) stored as SHA-256 hash in `refresh_tokens`; BCrypt password hashing |
 | Customer app | Flutter 3.35.1 / Dart 3, `go_router`, `provider`, `dio`, `flutter_secure_storage`, `shared_preferences` (`customer-app/pubspec.yaml`) |
 | Rider app | Flutter, same core libraries (`rider-app/pubspec.yaml`) |
@@ -63,10 +69,11 @@ flowchart TB
     subgraph Backend["Spring Boot 3.5.6 modular monolith (backend/)"]
         SEC["SecurityConfig + JwtAuthenticationFilter"]
         CTRL["Controllers under /api/v1/**"]
-        SVC["Services: AuthService, CatalogService, OrderService, InventoryService, RiderService, WishlistService"]
-        REPO["Spring Data JPA Repositories"]
+        SVC["Services: AuthService, CatalogService, ProductSearchService, RecommendationService, OrderService, InventoryService, RiderService, WishlistService, AiChatService, DemoDataSeeder"]
+        REPO["Spring Data JPA Repositories + ProductSearchRepository"]
         WS["/ws/tracking - NoopTrackingHandler placeholder"]
     end
+    GROQ["Groq API - api.groq.com/openai/v1 (only when AI_ENABLED=true and GROQ_API_KEY set)"]
     CA -->|"HTTPS JSON /api/v1 with Bearer JWT"| REN
     RA -->|"HTTPS JSON /api/v1 with Bearer JWT"| REN
     AW --> VER
@@ -76,6 +83,7 @@ flowchart TB
     CTRL --> SVC
     SVC --> REPO
     REPO --> SUP
+    SVC -->|"chat completions + tool calls (GroqClient)"| GROQ
     WS --- SEC
     CA -.->|"wsBaseUrl configured but no WebSocket client exists"| WS
 ```
@@ -132,13 +140,13 @@ BD-Quickmart-/
 │   ├── pom.xml, Dockerfile
 │   └── src/main/java/com/bdquickmart/
 │       ├── common/              API envelope, error codes, exceptions, trace filter
-│       ├── config/              Security, CORS, JWT, WebSocket, OpenAPI, DB URL, bootstrap
-│       └── modules/             auth, user, catalog, customer, admin, inventory, order, rider, wishlist (+ empty placeholders)
-│   └── src/main/resources/      application.yml, db/migration/V1..V4
+│       ├── config/              Security, CORS, JWT, WebSocket, OpenAPI, DB URL, bootstrap, AppProperties, DemoProperties
+│       └── modules/             auth, user, catalog, customer, admin, inventory, order, rider, wishlist, recommendation, ai, demo (+ empty placeholders)
+│   └── src/main/resources/      application.yml, db/migration/V1..V6
 │   └── src/test/                integration + unit tests (H2 PostgreSQL mode)
 ├── customer-app/                Flutter customer app (see customer-app/CODE_GUIDE.md)
 │   ├── lib/core/                config, localization, network, router, storage, theme, widgets
-│   ├── lib/features/            auth, catalog, home, products, cart, orders, wishlist, profile
+│   ├── lib/features/            auth, catalog, chat, home, products, cart, orders, wishlist, profile
 │   └── test/
 ├── rider-app/                   Flutter rider app (see rider-app/CODE_GUIDE.md)
 │   ├── lib/core/                config, localization, network, router, storage, theme, widgets
@@ -150,10 +158,10 @@ BD-Quickmart-/
 │   ├── src/features/            api (commerce.ts), auth (provider, login, guards, session)
 │   ├── src/hooks/               useAsync
 │   ├── src/lib/                 api client, config
-│   ├── src/pages/               Dashboard, Orders, Products, Categories, Inventory, LowStock, Riders, Analytics, FeaturePage
+│   ├── src/pages/               Dashboard, Orders, Products, Categories, Inventory, LowStock, Riders, Analytics
 │   └── src/types/
 ├── docs/                        Architecture, database, development docs + this CODE_GUIDE.md
-├── scripts/                     sync-repos.sh / sync-repos.ps1 (mirror sync)
+├── scripts/                     sync-repos.sh / sync-repos.ps1, check-code-guide.sh / .ps1 + check_code_guide.py
 ├── .github/workflows/           sync-repos.yml
 ├── installers/                  Release-signed APKs, SHA256SUMS.txt, README.md
 ├── infrastructure/              SQL templates
@@ -194,6 +202,16 @@ Quick orientation table for the most important backend classes:
 | `backend/src/main/java/com/bdquickmart/modules/auth/AuthService.java` | Login/refresh/logout/approval/provision | `register`, `login`, `refresh`, `logout`, `approveRider`, `rejectRider`, `provision` | `users`, `refresh_tokens` |
 | `backend/src/main/java/com/bdquickmart/modules/auth/JwtAuthenticationFilter.java` | Parses JWT, rebuilds authorities from DB | `doFilterInternal` | `JwtService`, `UserRepository` |
 | `backend/src/main/java/com/bdquickmart/modules/catalog/CatalogService.java` | Category/product CRUD + filters | `listProducts`, `listCustomerProducts`, `getProduct` | products, categories, inventory |
+| `backend/src/main/java/com/bdquickmart/modules/catalog/ProductSearchService.java` | Typo-tolerant search, suggestions, sort whitelist | `search`, `suggest` | `ProductSearchRepository`, `SearchSynonymRepository` |
+| `backend/src/main/java/com/bdquickmart/modules/catalog/ProductSearchRepository.java` | Native PostgreSQL query with named parameters + static ORDER BY whitelist; Java trigram fallback for H2 | `search`, `count`, `suggest` | products, categories, inventory, product_keywords, search_synonyms |
+| `backend/src/main/java/com/bdquickmart/modules/catalog/ProductSort.java` | Allowed sort values | `parse` (`relevance`, `price_asc`, `price_desc`, `name_asc`, `newest`) | controllers |
+| `backend/src/main/java/com/bdquickmart/modules/catalog/TrigramSimilarity.java` | Portable trigram Jaccard similarity used by the H2 fallback | `score` | `ProductSearchRepository` |
+| `backend/src/main/java/com/bdquickmart/modules/recommendation/RecommendationService.java` | SQL recommendations (co-occurrence, buy again, popular) | `frequentlyBoughtTogether`, `buyAgain`, `popular` | `OrderItemRepository` |
+| `backend/src/main/java/com/bdquickmart/modules/ai/AiChatService.java` | Chat orchestration, tool loop, fallback, rate limit, safe logging | `chat`, `isEnabled`, `status` | `GroqClient`, `AiToolService`, `AiRateLimiter`, `ProductSearchService` |
+| `backend/src/main/java/com/bdquickmart/modules/ai/AiToolService.java` | Tool definitions and execution scoped to the JWT customer | `toolDefinitions`, `execute` | `ProductSearchService`, `OrderService` |
+| `backend/src/main/java/com/bdquickmart/modules/ai/GroqClient.java` | OpenAI-compatible HTTP client (JDK `HttpClient`) | `complete` | Groq API |
+| `backend/src/main/java/com/bdquickmart/modules/ai/AiRateLimiter.java` | Per-user in-memory sliding 1-minute window | `tryAcquire` | `AiChatService` |
+| `backend/src/main/java/com/bdquickmart/modules/demo/DemoDataSeeder.java` | Demo data seed + scoped cleanup | `seed`, `cleanup` | `OrderRepository`, `OrderStatusEventRepository`, `UserRepository` |
 | `backend/src/main/java/com/bdquickmart/modules/order/OrderService.java` | Checkout, transitions, assignment, dashboard | `checkout`, `transition`, `assignRider`, `reorder`, `dashboard` | orders, inventory, users |
 | `backend/src/main/java/com/bdquickmart/modules/order/OrderStatus.java` | State machine | `canTransitionTo`, `isCancellation` | `OrderService` |
 | `backend/src/main/java/com/bdquickmart/modules/inventory/InventoryService.java` | Stock, adjustments, low stock | `deductForOrder`, `restoreForCancellation`, `listLowStock` | inventory |
@@ -281,42 +299,56 @@ Quick orientation table for client entry files:
   `available = true`) joined in `CatalogService.toResponse` with
   `categories.name` and the `inventory` row (`stockQuantity`,
   `inStock = available && stock > 0`, `effectivePrice = discountPrice ??
-  basePrice`).
-- **Customer endpoint:** `GET /api/v1/customer/products?search=&categoryId=`
-  → `CustomerCatalogController.products` →
-  `CatalogService.listCustomerProducts` → `listProducts(search, categoryId,
-  true)`. Response `ApiResponse<List<ProductResponse>>`.
-- **Admin endpoint:** `GET /api/v1/admin/products?search=&categoryId=&availableOnly=`
-  → `AdminCatalogController.products` → `CatalogService.listProducts`.
-- **Ordering:** server-side by product name A–Z (repository methods end in
-  `OrderByNameAsc`).
-- **Pagination:** **none** for products. Only customer order history is
-  paginated: `GET /api/v1/customer/orders/page?page=0&size=10` →
-  `OrderService.listForCustomerPaged` returns `OrderPageResponse {content,
+  basePrice`). `ProductResponse` includes optional `nameBn`.
+- **Customer endpoint:** `GET /api/v1/customer/products` with optional query
+  parameters `q` (alias `search`), `categoryId`, `minPrice`, `maxPrice`,
+  `inStock`, `sort`, `page`, `size`
+  → `CustomerCatalogController.products` → `ProductSearchService.search` →
+  `ProductSearchRepository` (native PostgreSQL query with named parameters and
+  a static ORDER BY whitelist) or the portable Java trigram fallback on H2.
+  Response `ApiResponse<List<ProductResponse>>`; default page size 50, max 100.
+  Legacy `search` is kept; `q` wins when both are sent.
+- **Admin endpoint:** `GET /api/v1/admin/products` accepts the same filters
+  plus `availableOnly` → `AdminCatalogController.products` →
+  `ProductSearchService.search` (admin list is not forced to available-only).
+- **Ordering:** `sort` is whitelisted in `ProductSort.parse` (`relevance`,
+  `price_asc`, `price_desc`, `name_asc`, `newest`); unknown values → HTTP 400
+  `BDQM-0400`. Default is `relevance` when `q` is present, otherwise
+  `name_asc`. User input is never concatenated into SQL.
+- **Pagination:** product lists accept `page`/`size` query parameters; the
+  response is still a list (page metadata is used for slicing). Customer order
+  history is paged separately: `GET /api/v1/customer/orders/page?page=0&size=10`
+  → `OrderService.listForCustomerPaged` returns `OrderPageResponse {content,
   page, size, totalElements, totalPages, last}` (size 1..50 validated).
-- **Customer app UI:** `HomeScreen` loads categories + all products and shows
-  up to 6; `ProductsScreen` shows all filtered results.
+- **Customer app UI:** `HomeScreen` loads categories + products and shows up to
+  6; `ProductsScreen` sends `q`, filters and `sort` to the server and renders
+  the returned list directly.
 
 ### D.3 Search, category filter, and sorting
 
-- **Search (server-side):** `search` query parameter handled by
-  `ProductRepository` name/SKU queries (`CatalogService.listProducts`), case-
-  insensitive, excludes deleted. Customer app `CatalogApi.products(search:)`
-  (`customer-app/lib/features/catalog/data/catalog_api.dart`) sends it;
-  `ProductsScreen` triggers `_load()` on Enter or "Apply search". The home
-  screen instead filters its already-loaded list in memory
-  (`_HomeScreenState._filtered`).
-- **Category filter (server-side):** `categoryId` query parameter handled by
-  `ProductRepository` category query; customer `ProductsScreen` category
-  dropdown and admin `ProductsPage` category dropdown both call the server.
-- **Sorting (client-side in customer app; none elsewhere):** the backend has
-  **no sort parameter** and always returns name order. In
-  `customer-app/lib/features/products/presentation/products_screen.dart`
-  `_ProductsScreenState._sorted` sorts the fetched list: `price_asc` /
-  `price_desc` by `effectivePrice`, default `name`. Changing the Sort dropdown
-  sends no request. Admin web has no sort control. Admin `OrdersPage` filter
-  is client-side in memory over `orderApi.list()`; admin `LowStockPage`
-  filters are server-side (`inventoryApi.lowStock`).
+- **Search (server-side):** `ProductSearchService.search` normalises `q`,
+  maps Bangla/Banglish synonyms through `search_synonyms` (for example
+  `chal`/`চাল` → rice, `dal` → lentil, `dim`/`ডিম` → egg, `doodh`/`দুধ` →
+  milk, `alu` → potato, `piyaj` → onion) and matches `product_keywords`
+  (per-product extra keywords), product `name`, `name_bn` and SKU. On
+  PostgreSQL it uses `pg_trgm` (`ILIKE`, `%` similarity operator,
+  `similarity()` ranking) backed by GIN trigram indexes
+  (`idx_products_name_trgm`, `idx_products_name_bn_trgm`); on H2 tests it uses
+  `TrigramSimilarity` (trigram Jaccard) as a portable fallback.
+- **Suggestions:** `GET /api/v1/customer/products/suggest?q=` →
+  `CustomerCatalogController.suggest` → `ProductSearchService.suggest`
+  (returns up to 8 product suggestions, only for meaningful queries).
+- **Category/price/stock filters (server-side):** `categoryId`, `minPrice`,
+  `maxPrice`, `inStock` are bound as named parameters in
+  `ProductSearchRepository`; customer list always excludes unavailable
+  products, admin list can pass `availableOnly`.
+- **Sorting (server-side, whitelisted):** `ProductSort.parse` maps
+  `relevance` (trigram score then name), `price_asc`, `price_desc`,
+  `name_asc`, `newest` to fixed SQL ORDER BY fragments — never user text.
+  Customer `ProductsScreen` sort dropdown and admin `ProductsPage` sort
+  dropdown both call the backend. Admin `OrdersPage` filter remains
+  client-side in memory over `orderApi.list()`; admin `LowStockPage` filters
+  are server-side (`inventoryApi.lowStock`).
 
 ### D.4 Product detail, add to cart, cart update
 
@@ -395,7 +427,7 @@ DELIVERED, CANCELLED, REJECTED, FAILED_DELIVERY → terminal
 
 | Actor | Endpoint | Allowed statuses | Extra rule |
 |---|---|---|---|
-| Admin / operational roles | `POST /api/v1/admin/orders/{publicId}/status` → `OrderService.transition(..., riderAction=false)` | Any transition allowed by the machine **except** `PICKED_UP`, `OUT_FOR_DELIVERY`, `DELIVERED`, `FAILED_DELIVERY` (those throw FORBIDDEN) | Admin UI buttons: `CONFIRMED`, `PREPARING`, `READY_FOR_PICKUP`, `CANCELLED` (`ADMIN_ACTIONS` in `admin-web/src/pages/OrdersPage.tsx`) |
+| Admin / operational roles | `POST /api/v1/admin/orders/{publicId}/status` → `OrderService.transition(..., riderAction=false)` | Any transition allowed by the machine **except** `PICKED_UP`, `OUT_FOR_DELIVERY`, `DELIVERED`, `FAILED_DELIVERY` (those throw FORBIDDEN) | Admin UI buttons per status in `ADMIN_ACTIONS` (`admin-web/src/pages/OrdersPage.tsx`): PENDING → CONFIRMED / REJECTED / CANCELLED; CONFIRMED → PREPARING / CANCELLED; PREPARING → READY_FOR_PICKUP / CANCELLED; READY_FOR_PICKUP / ASSIGNED → CANCELLED |
 | Rider | `POST /api/v1/rider/orders/{publicId}/status` → `OrderService.transition(..., riderAction=true)` | Only `PICKED_UP`, `OUT_FOR_DELIVERY`, `DELIVERED`, `FAILED_DELIVERY` | `RiderController.requireAssignedToMe`; app sends them from `DeliveryScreen` |
 | Customer | none | none | only reads via `GET /api/v1/customer/orders/{publicId}` |
 
@@ -410,15 +442,18 @@ cancellation. Invalid transition → `BusinessException(CONFLICT)`.
 1. Admin web `OrdersPage` loads eligible riders: `riderApi.eligible()` →
    `GET /api/v1/admin/riders/eligible` → `AdminRiderController.eligible` →
    `RiderService.eligibleRiders` (ACTIVE riders, each with `online`).
-2. Assign form shows only for orders in `CONFIRMED` or `READY_FOR_PICKUP`;
-   "Assign rider" → `orderApi.assign` →
-   `POST /api/v1/admin/orders/{publicId}/assign` `{riderPublicId}` →
-   `AdminOrderController.assign` → `OrderService.assignRider`: order must be
-   CONFIRMED or READY_FOR_PICKUP; rider must be RIDER + ACTIVE; rider must
-   have no active deliveries (counted in `ASSIGNED`, `PICKED_UP`,
-   `OUT_FOR_DELIVERY` via `OrderRepository.countByRiderIdAndStatus`) else
-   `CONFLICT`. Order becomes `ASSIGNED` with `riderId`/`assignedAt`; event
-   "Rider assigned: <name>".
+2. Assign form shows only for orders in `READY_FOR_PICKUP`; "Assign rider" →
+   `orderApi.assign` → `POST /api/v1/admin/orders/{publicId}/assign`
+   `{riderPublicId}` → `AdminOrderController.assign` → `OrderService.assignRider`:
+   order must be `READY_FOR_PICKUP` (else 409 CONFLICT — the state machine
+   only allows `READY_FOR_PICKUP → ASSIGNED`); rider must be RIDER + ACTIVE
+   (else 409 `BDQM-0414`) and currently online in `rider_availability` (else
+   409 `BDQM-0413`); rider must have no active deliveries (counted in
+   `ASSIGNED`, `PICKED_UP`, `OUT_FOR_DELIVERY` via
+   `OrderRepository.countByRiderIdAndStatus`) else `CONFLICT`. Order becomes
+   `ASSIGNED` with `riderId`/`assignedAt`; event "Rider assigned: <name>".
+   Admin `OrdersPage` shows the server error message (`errorMessage(err)`) if
+   assignment is rejected.
 3. Rider app `DashboardScreen` / `AssignmentsScreen` call
    `RiderApi.assignedOrders()` → `GET /api/v1/rider/orders/assigned` →
    `RiderController.assigned` → `OrderService.listForRider`. Tapping opens
@@ -497,8 +532,142 @@ cancellation. Invalid transition → `BusinessException(CONFLICT)`.
 3. Admin sees it via `GET /api/v1/admin/riders` and `/riders/eligible`
    (`RiderService.isOnline`); `RidersPage` shows Online/Offline, `OrdersPage`
    shows it in the rider dropdown.
-4. Assignment does not require online status (`OrderService.assignRider`
-   checks ACTIVE + active delivery count only).
+4. Assignment now requires the rider to be online: `OrderService.assignRider`
+   reads `rider_availability` and rejects offline riders with 409 `BDQM-0413`
+   (or non-active riders with `BDQM-0414`).
+
+### D.11 Recommendations (SQL, no ML)
+
+1. **Frequently bought together:** customer `ProductDetailScreen` calls
+   `CatalogApi.frequentlyBoughtTogether(publicId)` →
+   `GET /api/v1/customer/products/{publicId}/frequently-bought-together` →
+   `CustomerRecommendationController.frequentlyBoughtTogether` →
+   `RecommendationService.frequentlyBoughtTogether` →
+   `OrderItemRepository.findCoOccurringProductIds` (products bought in the
+   same `DELIVERED` order, ranked by co-occurrence count, limit 6). If fewer
+   than 3 results, falls back to same-category popular products, then popular
+   products (last 30 days), then alphabetical. Deleted, unavailable and
+   out-of-stock products are excluded.
+2. **Buy again:** `HomeScreen` calls `CatalogApi.buyAgain()` →
+   `GET /api/v1/customer/recommendations/buy-again` →
+   `CustomerRecommendationController.buyAgain` → `RecommendationService.buyAgain`
+   → `OrderItemRepository.findBuyAgainProductIds` for the authenticated
+   customer (`OrderService`/`JwtAuthenticationFilter` principal name =
+   user `publicId`), most frequent first, limit 10.
+3. **Popular:** `HomeScreen` calls `CatalogApi.popular()` →
+   `GET /api/v1/customer/products/popular` →
+   `RecommendationService.popular` → `OrderItemRepository.findPopularProductIds`
+   over `DELIVERED` orders in the last 30 days, limit 10.
+4. All three endpoints return `ProductResponse` lists filtered to available,
+   non-deleted, in-stock products; tapping a card opens product detail and the
+   card button adds to the local cart.
+
+### D.12 Groq AI shopping assistant (tool calling, rate limit, fallback)
+
+1. **Status:** customer app `HomeScreen` calls `ChatApi.status()` →
+   `GET /api/v1/ai/status` → `AiStatusController.status` →
+   `AiChatService.status()` → `{enabled: ai.enabled && hasGroqKey, provider:
+   "groq"}`. If `enabled` is false the AI entry card is hidden and the app
+   never calls the chat endpoint. When `AI_ENABLED=false` (default) no code
+   path calls Groq.
+2. **Chat request:** `ChatScreen` sends `POST /api/v1/customer/chat`
+   `{message, history: [{role, content}, ...]}` with the customer JWT →
+   `CustomerChatController.chat` → `AiChatService.chat(customerPublicId, req)`.
+   Message is sanitised (control characters stripped, whitespace collapsed);
+   blank or > `AI_MAX_MESSAGE_LENGTH` (500) → 400; history keeps only the last
+   `AI_MAX_HISTORY_TURNS` (10) `user`/`assistant` entries (any `system`/`tool`
+   entries from the client are dropped).
+3. **Disabled / missing key:** `AiChatService` returns the fallback reply
+   ("AI is unavailable right now. Please try again shortly.") plus local
+   `ProductSearchService` search results and `suggestedActions: ["retry"]`
+   with HTTP 200 — no Groq call.
+4. **Rate limit:** `AiRateLimiter.tryAcquire(customerPublicId)` enforces a
+   per-user sliding window of `AI_RATE_LIMIT_PER_MINUTE` (20) requests per
+   minute in an in-memory `ConcurrentHashMap` (single instance; reset on
+   restart). Over the limit → `BusinessException(RATE_LIMITED)` → HTTP 429
+   `BDQM-0429` before any provider call.
+5. **Tool loop (max 4 iterations, 15 s total deadline):**
+   `AiChatService` builds messages (`SYSTEM_PROMPT` + history + user) and the
+   five tool definitions from `AiToolService.toolDefinitions()`:
+   `search_products(query, maxPrice?, category?)`, `get_product(publicId)`,
+   `get_my_orders()`, `get_order_status(orderPublicId)`,
+   `recipe_ingredients(dish, ingredients[])`. It calls
+   `GroqClient.complete(...)` (`POST {GROQ_BASE_URL}/chat/completions`,
+   `tool_choice: "auto"`, `temperature: 0.2`, `max_completion_tokens: 600`).
+   When the model returns `tool_calls`, `AiToolService.execute(name, args,
+   customerPublicId)` runs the tool against real services/DB and the JSON
+   result is appended as a `tool` message; loop until a final text answer or
+   the iteration cap. `get_my_orders` and `get_order_status` are scoped to the
+   authenticated customer (`OrderService.getOrder(id, customerPublicId,
+   false)`), and foreign/missing orders return a generic "not found".
+   `recipe_ingredients` treats the LLM's proposed ingredient names as data,
+   maps each (max 12) to the real catalog via `ProductSearchService` and
+   reports matched products and unavailable ingredients.
+6. **Retry and fallback:** `GroqClient` marks 429/5xx/IO errors retryable;
+   `AiChatService` retries once after `AI_RETRY_BACKOFF_MILLIS` (400 ms) if the
+   deadline allows. Timeouts (per-request timeout derived from the 15 s total
+   budget), repeated 429/5xx, invalid/empty tool calls or exhausted tool
+   iterations return a safe fallback/limit reply (200) — never a 500. Price,
+   stock and order status shown to the user come only from tool results.
+7. **Response:** `{reply, products: [{id, name, price, stock, imageUrl}],
+   suggestedActions}` where actions are tokens `view_products`, `add_to_cart`,
+   `view_orders`, `retry`. Product cards tap to product detail; their button
+   adds to the local cart.
+8. **Logging:** INFO logs contain only metadata (`outcome`, tool call count,
+   product count, duration, traceId) — never message bodies, user text or
+   secrets. Prompts, tool results and user text are treated as data
+   (prompt-injection resistant system prompt).
+
+```mermaid
+sequenceDiagram
+    actor C as Customer App ChatScreen
+    participant API as CustomerChatController
+    participant SVC as AiChatService
+    participant RL as AiRateLimiter
+    participant GROQ as GroqClient (Groq API)
+    participant TOOLS as AiToolService
+    participant DB as Services and PostgreSQL
+    C->>API: POST /api/v1/customer/chat (JWT, message, history)
+    API->>SVC: chat(customerPublicId, request)
+    SVC->>SVC: sanitise message, trim history, check isEnabled()
+    alt AI disabled or key missing
+        SVC->>DB: ProductSearchService local search
+        SVC-->>C: 200 fallback reply + products + retry
+    else enabled
+        SVC->>RL: tryAcquire(customerPublicId)
+        alt rate limit exceeded
+            RL-->>C: 429 BDQM-0429
+        else allowed
+            loop max 4 tool iterations or 15 s deadline
+                SVC->>GROQ: POST /chat/completions (messages + 5 tools)
+                alt model returns tool_calls
+                    GROQ-->>SVC: tool_calls
+                    SVC->>TOOLS: execute(name, arguments, customerPublicId)
+                    TOOLS->>DB: search/products/orders scoped to customer
+                    DB-->>TOOLS: real data
+                    TOOLS-->>SVC: tool result JSON
+                else final answer
+                    GROQ-->>SVC: assistant message
+                end
+            end
+            SVC-->>C: 200 reply + products + suggestedActions
+        end
+    end
+```
+
+### D.13 Demo data seeder and cleanup
+
+- `config/DemoProperties.java` binds `app.demo.*` (`DEMO_SEED`,
+  `DEMO_SEED_DRY_RUN`, `DEMO_SEED_CLEANUP`). `DemoSeedRunner`
+  (`ApplicationRunner`) runs only when `app.demo.enabled=true`, and only on a
+  local/test database (JDBC URL contains `jdbc:h2`, `localhost` or
+  `127.0.0.1`) unless `CONFIRM_PROD_SEED=yes` is set.
+- `DemoDataSeeder.seed(dryRun)` is idempotent (orders keyed by idempotency
+  keys `demo-seed-1..10`) and creates 3 users `demo-customer-<n>@example.test`
+  (random passwords; cannot be guessed), demo categories/products and 10
+  `DELIVERED` orders with address prefix `DEMO:` and note `DEMO DATA - safe to
+  delete`; `cleanup(dryRun)` deletes only demo orders/items/events and demo
+  users that own no non-demo orders. Dry-run reports counts without writing.
 
 ---
 
@@ -514,6 +683,7 @@ INVENTORY_OPERATOR.
 | Method | Path | Role | Controller.method | Service method | Tables touched |
 |---|---|---|---|---|---|
 | GET | `/api/v1/health` | Public | `HealthController.health` | none (direct DB probe) | none (probe only) |
+| GET | `/api/v1/ai/status` | Public | `AiStatusController.status` | `AiChatService.status` | none |
 | POST | `/api/v1/auth/register` | Public | `AuthController.register` | `AuthService.register` | users |
 | POST | `/api/v1/auth/login` | Public | `AuthController.login` | `AuthService.login` | users, refresh_tokens |
 | POST | `/api/v1/auth/refresh` | Public | `AuthController.refresh` | `AuthService.refresh` | refresh_tokens, users |
@@ -521,8 +691,13 @@ INVENTORY_OPERATOR.
 | GET | `/api/v1/auth/me` | Authenticated | `AuthController.me` | `AuthService.me` | users |
 | GET | `/api/v1/customer/ping` | `ROLE_CUSTOMER` | `Customer.RoleProbeController.ping` | none | none |
 | GET | `/api/v1/customer/categories` | `ROLE_CUSTOMER` | `CustomerCatalogController.categories` | `CatalogService.listCategories(activeOnly=true)` | categories |
-| GET | `/api/v1/customer/products` | `ROLE_CUSTOMER` | `CustomerCatalogController.products` | `CatalogService.listCustomerProducts` | products, categories, inventory |
+| GET | `/api/v1/customer/products` | `ROLE_CUSTOMER` | `CustomerCatalogController.products` | `ProductSearchService.search` | products, categories, inventory, product_keywords, search_synonyms |
+| GET | `/api/v1/customer/products/suggest` | `ROLE_CUSTOMER` | `CustomerCatalogController.suggest` | `ProductSearchService.suggest` | products, inventory, product_keywords, search_synonyms |
 | GET | `/api/v1/customer/products/{publicId}` | `ROLE_CUSTOMER` | `CustomerCatalogController.product` | `CatalogService.getProduct` | products, categories, inventory |
+| GET | `/api/v1/customer/products/{publicId}/frequently-bought-together` | `ROLE_CUSTOMER` | `CustomerRecommendationController.frequentlyBoughtTogether` | `RecommendationService.frequentlyBoughtTogether` | orders, order_items, products, categories, inventory |
+| GET | `/api/v1/customer/products/popular` | `ROLE_CUSTOMER` | `CustomerRecommendationController.popular` | `RecommendationService.popular` | orders, order_items, products, categories, inventory |
+| GET | `/api/v1/customer/recommendations/buy-again` | `ROLE_CUSTOMER` | `CustomerRecommendationController.buyAgain` | `RecommendationService.buyAgain` | orders, order_items, products, categories, inventory |
+| POST | `/api/v1/customer/chat` | `ROLE_CUSTOMER` | `CustomerChatController.chat` | `AiChatService.chat` | products, categories, inventory, orders, order_items, order_status_events, users (read-only via tools) |
 | POST | `/api/v1/customer/checkout` | `ROLE_CUSTOMER` | `CustomerOrderController.checkout` | `OrderService.checkout` | orders, order_items, order_status_events, inventory, inventory_adjustments, products |
 | GET | `/api/v1/customer/orders` | `ROLE_CUSTOMER` | `CustomerOrderController.orders` | `OrderService.listForCustomer` | orders, order_items, order_status_events |
 | GET | `/api/v1/customer/orders/page` | `ROLE_CUSTOMER` | `CustomerOrderController.ordersPage` | `OrderService.listForCustomerPaged` | orders, order_items, order_status_events |
@@ -544,7 +719,7 @@ INVENTORY_OPERATOR.
 | POST | `/api/v1/admin/categories` | Four operational roles | `AdminCatalogController.createCategory` | `CatalogService.createCategory` | categories |
 | PUT | `/api/v1/admin/categories/{publicId}` | Four operational roles | `AdminCatalogController.updateCategory` | `CatalogService.updateCategory` | categories |
 | DELETE | `/api/v1/admin/categories/{publicId}` | Four operational roles | `AdminCatalogController.deleteCategory` | `CatalogService.deleteCategory` | categories, products (in-use check) |
-| GET | `/api/v1/admin/products` | Four operational roles | `AdminCatalogController.products` | `CatalogService.listProducts` | products, categories, inventory |
+| GET | `/api/v1/admin/products` | Four operational roles | `AdminCatalogController.products` | `ProductSearchService.search` | products, categories, inventory, product_keywords, search_synonyms |
 | GET | `/api/v1/admin/products/{publicId}` | Four operational roles | `AdminCatalogController.product` | `CatalogService.getProduct` | products, categories, inventory |
 | POST | `/api/v1/admin/products` | Four operational roles | `AdminCatalogController.createProduct` | `CatalogService.createProduct` | products, inventory, categories |
 | PUT | `/api/v1/admin/products/{publicId}` | Four operational roles | `AdminCatalogController.updateProduct` | `CatalogService.updateProduct` | products, categories, inventory |
@@ -571,7 +746,12 @@ INVENTORY_OPERATOR.
 
 Public infrastructure endpoints: `/actuator/**` (health, info, metrics),
 `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html`, `/api-docs/**`,
-`/ws/**` (WebSocket placeholder). The live OpenAPI JSON at
+`/ws/**` (WebSocket placeholder). **Total: 61 controller endpoints**
+(55 before Step 2 + 6 new: `GET /api/v1/ai/status`,
+`POST /api/v1/customer/chat`, `GET /api/v1/customer/products/suggest`,
+`GET /api/v1/customer/products/{publicId}/frequently-bought-together`,
+`GET /api/v1/customer/recommendations/buy-again`,
+`GET /api/v1/customer/products/popular`). The live OpenAPI JSON at
 `/v3/api-docs` is generated by springdoc from these controllers.
 
 ---
@@ -591,9 +771,10 @@ PostgreSQL 17 on Supabase. Internal PKs `BIGINT IDENTITY`; external ids
   `expires_at`, `created_at`, `revoked_at`, `replaced_by_hash`, `version`.
 - **categories** — `public_id`, `name` (unique), `description`, `image_url`,
   `is_active`, `version`, timestamps, `deleted_at`.
-- **products** — `public_id`, `name`, `description`, `sku` (unique),
-  `category_id`, `base_price`, `discount_price`, `image_url`, `is_available`,
-  `version`, timestamps, `deleted_at`.
+- **products** — `public_id`, `name`, `name_bn` (nullable, V5), `description`,
+  `sku` (unique), `category_id`, `base_price`, `discount_price`, `image_url`,
+  `is_available`, `version`, timestamps, `deleted_at`; trigram GIN indexes
+  `idx_products_name_trgm` and `idx_products_name_bn_trgm` (V5).
 - **inventory** — `product_id` (unique), `quantity_on_hand`,
   `reorder_threshold` (default 5), `version`, `updated_at`.
 - **inventory_adjustments** — `public_id`, `product_id`, `delta`,
@@ -613,6 +794,13 @@ PostgreSQL 17 on Supabase. Internal PKs `BIGINT IDENTITY`; external ids
 - **low_stock_products** (V4 view) — `product_public_id`, `product_name`,
   `sku`, `quantity_on_hand`, `reorder_threshold`, `alert_status`
   (`OUT_OF_STOCK` or `LOW`), `updated_at`.
+- **product_keywords** (V5) — extra search keywords per product
+  (`product_id`, `keyword`, unique pair); populated only with honest entries.
+- **search_synonyms** (V5) — `term` → `mapped_term` pairs, unique
+  `(term, mapped_term)`, seeded with a small set of Bangla/Banglish grocery
+  terms (chal/চাল→rice, dal/daal/ডাল→lentil, dim/ডিম→egg, doodh/দুধ→milk,
+  alu/আলু→potato, piyaj/peyaj/পেঁয়াজ→onion, tel/তেল→oil, cheeni/চিনি→sugar,
+  morich/মরিচ→chili, ruti/রুটি→bread).
 
 ### F.2 Relationships (Mermaid erDiagram)
 
@@ -628,6 +816,7 @@ erDiagram
     PRODUCTS ||--o{ INVENTORY_ADJUSTMENTS : "audited by"
     PRODUCTS ||--o{ ORDER_ITEMS : "snapshotted in"
     PRODUCTS ||--o{ WISHLISTS : "saved in"
+    PRODUCTS ||--o{ PRODUCT_KEYWORDS : "has search keywords"
     ORDERS ||--|{ ORDER_ITEMS : "contains"
     ORDERS ||--o{ ORDER_STATUS_EVENTS : "records"
 
@@ -662,12 +851,23 @@ erDiagram
         bigint id PK
         varchar public_id
         varchar name
+        varchar name_bn
         varchar sku
         bigint category_id FK
         numeric base_price
         numeric discount_price
         boolean is_available
         timestamptz deleted_at
+    }
+    PRODUCT_KEYWORDS {
+        bigint id PK
+        bigint product_id FK
+        varchar keyword
+    }
+    SEARCH_SYNONYMS {
+        bigint id PK
+        varchar term
+        varchar mapped_term
     }
     INVENTORY {
         bigint id PK
@@ -734,7 +934,7 @@ erDiagram
 > `order_items` (কী কী কেনা হলো) আর `order_status_events` (কে কোন ধাপে
 > বদল করল) যুক্ত।
 
-### F.3 Flyway migrations (V1–V4)
+### F.3 Flyway migrations (V1–V6)
 
 | Version | File | What it creates |
 |---|---|---|
@@ -742,12 +942,17 @@ erDiagram
 | V2 | `backend/src/main/resources/db/migration/V2__commerce_schema.sql` | `categories`, `products`, `inventory`, `inventory_adjustments`, `orders`, `order_items`, `order_status_events`, `rider_availability` |
 | V3 | `backend/src/main/resources/db/migration/V3__wishlist_schema.sql` | `wishlists` with unique `(user_id, product_id)` |
 | V4 | `backend/src/main/resources/db/migration/V4__inventory_low_stock.sql` | partial index `idx_inventory_low_stock_active`, view `low_stock_products` |
+| V5 | `backend/src/main/resources/db/migration/V5__search_schema.sql` | `pg_trgm` extension, nullable `products.name_bn`, GIN trigram indexes `idx_products_name_trgm` / `idx_products_name_bn_trgm`, `product_keywords`, `search_synonyms` + small synonym seed (`ON CONFLICT DO NOTHING`) |
+| V6 | `backend/src/main/resources/db/migration/V6__recommendation_indexes.sql` | `idx_order_items_product`, `idx_orders_customer_status`, partial `idx_orders_delivered_created` |
 
-Migrations are applied out-of-band with a DDL-capable role (see
+V5 and V6 are **additive only** (no data deleted or rewritten). Migrations are
+applied out-of-band with a DDL-capable role (see
 `docs/development/local-setup.md`); the runtime app connects with a
 least-privilege DML role and `spring.flyway.enabled=false` by default. Known
 issue: Flyway history anomaly — only V1 is recorded while V2–V4 were applied
-(known issue #13 in `PROJECT_KNOWLEDGE.md`).
+(known issue #13 in `PROJECT_KNOWLEDGE.md`). Do not edit
+`flyway_schema_history`; apply V5/V6 as reviewed SQL in a transaction and
+verify the objects (see `docs/development/DEPLOYMENT.md`).
 
 ---
 
@@ -831,8 +1036,8 @@ sequenceDiagram
 
     Admin->>AO: POST /api/v1/admin/orders/{publicId}/assign with riderPublicId
     AO->>OS: assignRider(publicId, AssignRiderRequest)
-    OS->>DB: check order status CONFIRMED or READY_FOR_PICKUP
-    OS->>DB: check rider is RIDER ACTIVE and has no active deliveries
+    OS->>DB: check order status is READY_FOR_PICKUP
+    OS->>DB: check rider is RIDER ACTIVE, online in rider_availability, and has no active deliveries
     OS->>DB: transition to ASSIGNED, set riderId and assignedAt, save event
     AO-->>Admin: 200 OrderResponse
     RApp->>RC: GET /api/v1/rider/orders/assigned
@@ -843,6 +1048,49 @@ sequenceDiagram
     OS->>DB: validate OrderStatus.canTransitionTo, save event
     RC-->>RApp: 200 OrderResponse
     Note over RApp: Rider then sends OUT_FOR_DELIVERY, then DELIVERED or FAILED_DELIVERY
+```
+
+### G.4 AI chatbot request (tool calling, rate limit, fallback)
+
+```mermaid
+sequenceDiagram
+    participant App as Customer App ChatScreen
+    participant Chat as CustomerChatController
+    participant AI as AiChatService
+    participant Lim as AiRateLimiter
+    participant Groq as GroqClient (Groq API)
+    participant Tool as AiToolService
+    participant DB as PostgreSQL
+
+    App->>Chat: POST /api/v1/customer/chat (Bearer JWT, message, history)
+    Chat->>AI: chat(customerPublicId, ChatRequest)
+    AI->>AI: sanitise message, keep last 10 user/assistant turns
+    alt AI disabled or GROQ_API_KEY missing
+        AI->>DB: local ProductSearchService search
+        AI-->>App: 200 fallback reply + products + retry action
+    else enabled
+        AI->>Lim: tryAcquire(customerPublicId)
+        alt more than 20 requests in 1 minute
+            Lim-->>App: 429 BDQM-0429 RATE_LIMITED
+        else within limit
+            loop up to 4 iterations within 15 seconds
+                AI->>Groq: POST /chat/completions (system + history + 5 tools)
+                alt response has tool_calls
+                    Groq-->>AI: tool_calls
+                    AI->>Tool: execute(name, arguments, customerPublicId)
+                    Tool->>DB: products / own orders only (server-side scope)
+                    DB-->>Tool: real rows
+                    Tool-->>AI: tool result JSON (prices, stock, status)
+                else final text answer
+                    Groq-->>AI: assistant message
+                end
+            end
+            Note over AI,Groq: 429/5xx/IO retried once with backoff, then safe fallback
+            AI-->>App: 200 reply + products + suggestedActions
+        end
+    end
+    Note over AI: INFO logs metadata only (outcome, toolCalls, products, durationMs, traceId)
+```
     RApp->>RC: POST /api/v1/rider/orders/{publicId}/status with DELIVERED
     RC->>OS: transition(publicId, request, riderAction true)
     OS->>DB: set deliveredAt, save event
@@ -862,16 +1110,22 @@ sequenceDiagram
   `BDQM-0000` success; `BDQM-0400` validation; `BDQM-0401` unauthorized;
   `BDQM-0402` invalid credentials; `BDQM-0403` forbidden; `BDQM-0404` not
   found; `BDQM-0409` conflict; `BDQM-0410` token invalid; `BDQM-0411` token
-  expired; `BDQM-0412` account disabled; `BDQM-0422` unprocessable entity;
-  `BDQM-0500` internal error; `BDQM-0503` service unavailable.
-- **Exception mapping** (`GlobalExceptionHandler`): `BusinessException` → HTTP
-  422 with its own `ApiCode` in the body; `MethodArgumentNotValidException` /
-  `ConstraintViolationException` / unreadable JSON → 400; authentication errors
-  → 401; access denied → 403; `InvalidCredentialsException` → 401 `BDQM-0402`;
-  `AccountDisabledException` → 401 `BDQM-0412`; `InvalidRefreshTokenException`
-  → 401 `BDQM-0401`; `BadRequestException` → 400; `DuplicateResourceException`
-  / `DataIntegrityViolationException` → 409; `ResourceNotFoundException` → 404;
-  unexpected `Exception` → 500 `BDQM-0500`.
+  expired; `BDQM-0412` account disabled; `BDQM-0413` rider offline;
+  `BDQM-0414` rider not active; `BDQM-0422` unprocessable entity;
+  `BDQM-0429` rate limited; `BDQM-0500` internal error; `BDQM-0503` service
+  unavailable. `ApiCode.toHttpStatus()` maps each code to its HTTP status
+  (403 FORBIDDEN, 404 NOT_FOUND, 409 CONFLICT/RIDER_OFFLINE/RIDER_NOT_ACTIVE,
+  422 UNPROCESSABLE_ENTITY, 429 RATE_LIMITED, 503 SERVICE_UNAVAILABLE, etc.).
+- **Exception mapping** (`GlobalExceptionHandler`): `BusinessException` → the
+  HTTP status from `ex.getApiCode().toHttpStatus()` with the same `ApiCode` in
+  the body (fixed in Step 2; previously always 422); validation errors
+  (`MethodArgumentNotValidException` / `ConstraintViolationException` /
+  unreadable JSON / `MethodArgumentTypeMismatchException`) → 400; authentication
+  errors → 401; access denied → 403; `InvalidCredentialsException` → 401
+  `BDQM-0402`; `AccountDisabledException` → 401 `BDQM-0412`;
+  `InvalidRefreshTokenException` → 401 `BDQM-0401`; `BadRequestException` →
+  400; `DuplicateResourceException` / `DataIntegrityViolationException` → 409;
+  `ResourceNotFoundException` → 404; unexpected `Exception` → 500 `BDQM-0500`.
 - **JWT security:** stateless (`SessionCreationPolicy.STATELESS`), HS256 with
   secret from `JWT_SECRET` (min 32 bytes; placeholder `<your-jwt-secret>`).
   Access token 900 s (`JWT_ACCESS_EXPIRATION`), refresh token 604800 s
@@ -905,11 +1159,32 @@ sequenceDiagram
   uses in-memory access token + `sessionStorage` refresh token (XSS-exposed,
   documented in `admin-web/src/features/auth/session.ts` and
   `admin-web/README.md`); no CSP header is configured in `admin-web/vercel.json`.
+- **AI assistant safety (`modules/ai`):** `POST /api/v1/customer/chat` is
+  `ROLE_CUSTOMER` only; `GET /api/v1/ai/status` is public and exposes only
+  `{enabled, provider}`. `AI_ENABLED` defaults to `false` and AI is considered
+  enabled only when `AI_ENABLED=true` **and** `GROQ_API_KEY` is present
+  (`AiChatService.isEnabled`), so with the default nothing calls Groq. Input is
+  sanitised and length-limited (500 chars); client history is capped at the
+  last 10 user/assistant turns and `system`/`tool` roles from the client are
+  dropped. Per-user rate limit is 20 requests/minute in memory
+  (`AiRateLimiter`, HTTP 429 `BDQM-0429`). Tools run server-side with the
+  authenticated customer's `publicId`; `get_my_orders` and `get_order_status`
+  cannot read another customer's orders. System prompt instructs the model to
+  reply in the user's language (Bangla/English/Banglish), stay on shopping,
+  refuse unrelated/harmful requests and treat tool results/user text as data
+  (prompt-injection resistant). INFO logs never include message bodies or
+  secrets — only outcome/tool counts/duration/traceId. The API key is read
+  from the `GROQ_API_KEY` env var and never written to files or logs; a missing
+  key or Groq 429/5xx/timeout yields a graceful fallback reply with local
+  search results (HTTP 200), with one retry on retryable errors.
 - **Deployment config:** `render.yaml` sets backend env vars (`SUPABASE_DATABASE_URL`,
   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SPRING_FLYWAY_ENABLED=false`,
   `APP_PUBLIC_URL`, `APP_CORS_ALLOWED_ORIGINS`, `JWT_SECRET`,
-  `JWT_ACCESS_EXPIRATION`, `JWT_REFRESH_EXPIRATION`, `AI_ENABLED=false`).
-  Real values are not in this guide; use placeholders.
+  `JWT_ACCESS_EXPIRATION`, `JWT_REFRESH_EXPIRATION`, `AI_ENABLED=false`,
+  `GROQ_API_KEY` with `sync: false`, `GROQ_MODEL`, `GROQ_BASE_URL`,
+  `AI_MAX_MESSAGE_LENGTH`, `AI_MAX_HISTORY_TURNS`, `AI_MAX_TOOL_ITERATIONS`,
+  `AI_TIMEOUT_SECONDS`, `AI_RATE_LIMIT_PER_MINUTE`, `AI_RETRY_BACKOFF_MILLIS`,
+  `DEMO_SEED=false`). Real values are not in this guide; use placeholders.
 
 ---
 
@@ -984,41 +1259,54 @@ Whole system:
   order detail every 5 seconds (`OrderDetailScreen` `Timer.periodic`). No
   WebSocket client in any app (`wsBaseUrl` / `VITE_WS_BASE_URL` unused).
 - **Push notifications:** not implemented (`modules/notification` empty).
-- **AI / demand forecasting:** `modules/ai` and `modules/analytics` are empty
-  `package-info.java` files; `app.ai.enabled=false`; admin Analytics shows
-  "Demand forecast: Unavailable — Not implemented in Phase 1".
-- **Rider offers / acceptance:** admin assigns riders directly; no
-  offer/accept flow (`modules/delivery` empty).
+- **AI scope:** the AI chatbot is a shopping assistant only (Groq chat
+  completions with five read-only tools); there is still **no demand
+  forecasting / inventory optimization ML** (`modules/analytics` remains an
+  empty placeholder and admin Analytics shows "Demand forecast: Unavailable —
+  Not implemented in Phase 1"). AI is disabled unless `AI_ENABLED=true` and
+  `GROQ_API_KEY` is set. The rate limiter is in-memory per backend instance,
+  so limits are not shared across multiple instances and reset on restart.
+  Chat messages are not stored in the database (no chat history table).
+- **Rider offers / acceptance:** admin assigns riders directly; there is no
+  offer/accept flow (`modules/delivery` empty). Assignment now requires the
+  rider to be online, ACTIVE and the order to be `READY_FOR_PICKUP`.
 - **Server-side cart:** none (`modules/cart` empty); cart is local to the
   customer device.
-- **Product pagination and server-side sorting:** products are returned in one
-  name-ordered list; customer sorting is client-side; only orders are paged.
+- **Product list pagination response:** product endpoints accept `page`/`size`
+  and slice server-side but still return a plain list (no page metadata
+  object); only orders return an `OrderPageResponse`. Search suggestions are
+  capped at 8.
+- **Search:** synonym/keyword coverage is intentionally small (a handful of
+  Bangla/Banglish grocery terms in `V5__search_schema.sql`); trigram matching
+  is PostgreSQL-only in production, with a simpler Java fallback for H2 tests.
 - **Rider GPS / maps:** none; rider app has no map or location packages;
   `RiderLocation`/`RiderStatus` models are unused.
-- **Rider availability does not gate assignment:** offline riders can still be
-  assigned.
 - **Low-stock report** is filtered/sorted in memory in
   `InventoryService.listLowStock`; no alert rows or notifications.
 - **Store management / product modules:** `modules/store` and
   `modules/product` are empty placeholders.
 - **Hardcoded/partial localization:** backend has no i18n; admin web is
-  English-only; Flutter apps translate only part of the UI.
+  English-only; Flutter apps translate only part of the UI (the chat screen has
+  Bangla/English strings).
 - **Admin web:** no automated tests; no CSP; refresh token in `sessionStorage`
-  (XSS-exposed, documented); no auto-refresh/polling; `REJECTED` order status
-  not offered in UI; no privileged-user provisioning UI; `FeaturePage.tsx`,
-  `orderApi.availableAssignments`, `riderApi.pending` unused; `riderApi.pending`
-  type mismatch with backend `UserResponse[]`; `admin-web/README.md` has stale
-  statements about rider approval UI and deployment.
+  (XSS-exposed, documented); no auto-refresh/polling; no privileged-user
+  provisioning UI. `orderApi.availableAssignments` was removed from the admin
+  client (the backend endpoint still exists); `FeaturePage.tsx` was deleted;
+  `riderApi.pending` is now typed `UserResponse[]`; the app READMEs were
+  rewritten in Step 2.
 - **Flutter apps:** no push notifications; customer cannot cancel orders in
   the app; no password reset/email verification/OTP; customer `PendingScreen`
   unreachable (`pendingAllowed: false`); rider Profile Vehicle/Documents tiles
   inert; rider Earnings shows delivered order `totalAmount` as "Total order
-  value" (no payout/commission model); app READMEs are default Flutter
-  templates.
+  value" (no payout/commission model). Step 2 customer-app changes (search,
+  recommendations, chat screen) and its new widget tests were written but not
+  run in the Step 2 environment because the Flutter SDK was unavailable.
 - **Database / ops:** Flyway history anomaly (only V1 recorded while V2–V4
   applied — known issue #13 in `PROJECT_KNOWLEDGE.md`); migrations are applied
-  out-of-band, not by the app; mirror sync workflow needs `SYNC_TOKEN` secret
-  (otherwise run `scripts/sync-repos.sh` manually).
+  out-of-band, not by the app; V5/V6 must be applied to production before the
+  new backend is deployed; mirror sync workflow needs `SYNC_TOKEN` secret
+  (otherwise run `scripts/sync-repos.sh` manually). The demo seeder refuses to
+  run on non-local databases unless `CONFIRM_PROD_SEED=yes`.
 
 > সহজ বাংলায়: ভাইভায় সততার সাথে বলো — পেমেন্ট শুধু COD, লাইভ ট্র্যাকিং আসলে
 > ৫ সেকেন্ডের polling (WebSocket শুধু placeholder), GPS/ম্যাপ নেই, AI/forecast
@@ -1042,6 +1330,10 @@ Whole system:
 | WebSocket path/handler | `backend/src/main/java/com/bdquickmart/config/WebSocketConfig.java`, `backend/src/main/java/com/bdquickmart/config/NoopTrackingHandler.java` |
 | Swagger/OpenAPI info | `backend/src/main/java/com/bdquickmart/config/OpenApiConfig.java` |
 | Product/category rules | `backend/src/main/java/com/bdquickmart/modules/catalog/CatalogService.java` |
+| Product search / suggestions / sort whitelist | `backend/src/main/java/com/bdquickmart/modules/catalog/ProductSearchService.java`, `ProductSearchRepository.java`, `ProductSort.java`, `ProductSearchCriteria.java`, `TrigramSimilarity.java`, `backend/src/main/resources/db/migration/V5__search_schema.sql` |
+| Recommendations (FBT, buy again, popular) | `backend/src/main/java/com/bdquickmart/modules/recommendation/RecommendationService.java`, `backend/src/main/java/com/bdquickmart/modules/customer/CustomerRecommendationController.java`, `backend/src/main/java/com/bdquickmart/modules/order/OrderItemRepository.java`, `backend/src/main/resources/db/migration/V6__recommendation_indexes.sql` |
+| AI chatbot config / prompts / tools / rate limit | `backend/src/main/java/com/bdquickmart/modules/ai/AiChatService.java`, `AiToolService.java`, `GroqClient.java`, `AiRateLimiter.java`, `backend/src/main/java/com/bdquickmart/config/AppProperties.java` (`Ai`), `backend/src/main/resources/application.yml` (`app.ai.*`) |
+| Demo data seed / cleanup | `backend/src/main/java/com/bdquickmart/modules/demo/DemoDataSeeder.java`, `DemoSeedRunner.java`, `backend/src/main/java/com/bdquickmart/config/DemoProperties.java` |
 | Order state machine | `backend/src/main/java/com/bdquickmart/modules/order/OrderStatus.java` |
 | Checkout totals, delivery fee, idempotency | `backend/src/main/java/com/bdquickmart/modules/order/OrderService.java` (and `cart_controller.dart` for app display) |
 | Stock deduction / restore / low stock | `backend/src/main/java/com/bdquickmart/modules/inventory/InventoryService.java` |
@@ -1052,7 +1344,10 @@ Whole system:
 | Customer app config / URL / theme | `customer-app/lib/core/config/app_config.dart`, `customer-app/lib/core/theme/app_theme.dart` |
 | Customer app routes / auth redirects | `customer-app/lib/core/router/app_router.dart` |
 | Customer login/refresh/logout policy | `customer-app/lib/features/auth/state/auth_controller.dart` |
-| Customer product list / search / sort | `customer-app/lib/features/products/presentation/products_screen.dart`, `customer-app/lib/features/home/presentation/home_screen.dart` |
+| Customer product list / search / sort | `customer-app/lib/features/products/presentation/products_screen.dart`, `customer-app/lib/features/home/presentation/home_screen.dart`, `customer-app/lib/features/catalog/data/catalog_api.dart` |
+| Customer AI chat screen | `customer-app/lib/features/chat/presentation/chat_screen.dart`, `customer-app/lib/features/chat/data/chat_api.dart`, `customer-app/lib/features/chat/domain/chat_models.dart` |
+| Customer recommendations UI | `customer-app/lib/features/home/presentation/home_screen.dart` (Buy again / Popular), `customer-app/lib/features/products/presentation/product_detail_screen.dart` (Frequently bought together) |
+| CODE_GUIDE checker / docs maintenance | `scripts/check-code-guide.sh`, `scripts/check-code-guide.ps1`, `scripts/check_code_guide.py` |
 | Customer cart / totals | `customer-app/lib/features/cart/state/cart_controller.dart` |
 | Customer checkout / orders / polling | `customer-app/lib/features/cart/presentation/checkout_screen.dart`, `customer-app/lib/features/orders/presentation/orders_screen.dart` |
 | Customer wishlist | `customer-app/lib/features/wishlist/` |
@@ -1066,6 +1361,48 @@ Whole system:
 | Backend deploy blueprint | `render.yaml`, `backend/Dockerfile` |
 | Mirror sync | `scripts/sync-repos.sh`, `scripts/sync-repos.ps1`, `.github/workflows/sync-repos.yml`, `docs/development/REPO_SYNC.md` |
 | Local setup instructions | `docs/development/local-setup.md`, `docs/development/DEPLOYMENT.md`, `docs/development/environment-variables.md` |
+
+---
+
+## How to keep this guide updated
+
+This guide is only useful if it matches the code. Whenever you change code:
+
+1. **Add/rename/delete a file** → update the file table in the matching
+   per-part guide (`backend/CODE_GUIDE.md`, `customer-app/CODE_GUIDE.md`,
+   `rider-app/CODE_GUIDE.md`, `admin-web/CODE_GUIDE.md`) and this file's
+   folder tree / quick orientation tables if it is an entry point or new
+   module.
+2. **Add/change an endpoint** → add a row to section E here **and** in
+   `backend/CODE_GUIDE.md`, then update the total count in both guides. New
+   controllers are detected automatically from `@GetMapping`/`@PostMapping`/
+   `@PutMapping`/`@PatchMapping`/`@DeleteMapping` + class `@RequestMapping`.
+3. **Add a migration** → add a row to section F.3 in both guides and update the
+   ER diagram / table columns if the schema changed.
+4. **Add a flow** → add a numbered walkthrough in section D (whole system) and
+   a Mermaid diagram in section G if it helps; keep Mermaid syntax valid.
+5. **Fix a limitation** → remove the item from section J and from the "Not
+   implemented" answers in the viva section (do not leave stale claims).
+6. **Add a viva question** → append a numbered Q&A that names the exact
+   file(s)/class(es) proving the answer; never claim a feature is tested or
+   deployed unless it really was (use BUILT / TESTED / DEPLOYED / VERIFIED
+   honestly).
+7. **Run the checker before every commit:**
+
+   ```bash
+   bash scripts/check-code-guide.sh
+   # or on Windows PowerShell:
+   powershell -ExecutionPolicy Bypass -File scripts/check-code-guide.ps1
+   ```
+
+   It verifies that every backticked repository path in the five guides exists,
+   every controller endpoint is documented in `docs/CODE_GUIDE.md` and
+   `backend/CODE_GUIDE.md`, and every ` ```mermaid ` block is structurally valid.
+   A GitHub Actions workflow (`.github/workflows/code-guide-check.yml`) runs the
+   same check on pushes and pull requests.
+8. **Mirrors:** edit the guides only in the main repo; the sync script copies
+   `CODE_GUIDE.md` into the app mirrors (and `docs/CODE_GUIDE.md` +
+   `backend/CODE_GUIDE.md` into the backend mirror).
 
 ---
 
@@ -1390,11 +1727,162 @@ Each answer names the file(s) where the evidence lives.
     A: Online payments (COD only in
     `backend/src/main/java/com/bdquickmart/modules/order/PaymentMethod.java`),
     real-time WebSocket tracking (`NoopTrackingHandler`), push notifications
-    (empty `modules/notification`), AI/forecast (empty `modules/ai` and
-    `modules/analytics`, Analytics page shows "Unavailable"), server cart
-    (empty `modules/cart`), rider offers/acceptance (admin assigns directly),
-    GPS/maps in rider app (unused `rider-app/lib/features/availability/domain/rider_status.dart`),
-    product pagination and backend sorting. See section J for the full list.
+    (empty `modules/notification`), ML demand forecasting (empty
+    `modules/analytics`; the Groq chatbot in `modules/ai` is a shopping
+    assistant only), server cart (empty `modules/cart`), rider
+    offers/acceptance (admin assigns directly), GPS/maps in rider app (unused
+    `rider-app/lib/features/availability/domain/rider_status.dart`). Product
+    search/filter/sort/pagination parameters, recommendations, the AI chatbot
+    and the demo seeder are implemented in Step 2. See section J for the full
+    list.
+
+37. **Q: How does typo-tolerant search work without adding a search engine?**
+    A: PostgreSQL `pg_trgm` trigram indexes are created in
+    `backend/src/main/resources/db/migration/V5__search_schema.sql`
+    (`idx_products_name_trgm`, `idx_products_name_bn_trgm`). `ProductSearchRepository`
+    builds a native query with named parameters (never string-concatenated user
+    input), using `ILIKE`, the `%` similarity operator and `similarity()`
+    ranking; `ProductSearchService` maps Bangla/Banglish synonyms from
+    `search_synonyms` and per-product `product_keywords`. On H2 tests,
+    `TrigramSimilarity` provides a portable Java fallback. Unknown `sort`
+    values are rejected by `ProductSort.parse` (HTTP 400).
+
+38. **Q: Why is `sort` a whitelist instead of a raw SQL `ORDER BY`?**
+    A: `ProductSort` in
+    `backend/src/main/java/com/bdquickmart/modules/catalog/ProductSort.java`
+    maps only `relevance`, `price_asc`, `price_desc`, `name_asc`, `newest` to
+    fixed ORDER BY fragments; anything else throws a validation error → 400
+    `BDQM-0400`. This prevents SQL injection through the sort parameter, which
+    is tested in `ProductSearchIntegrationTest`.
+
+39. **Q: How are recommendations computed, and why is there no ML?**
+    A: `RecommendationService` in
+    `backend/src/main/java/com/bdquickmart/modules/recommendation/RecommendationService.java`
+    uses SQL aggregates in `OrderItemRepository`
+    (`findCoOccurringProductIds`, `findBuyAgainProductIds`,
+    `findPopularProductIds`) over `DELIVERED` orders. FBT uses co-occurrence
+    and falls back to same-category/popular when thin; buy-again is scoped to
+    the authenticated customer; popular uses the last 30 days. Results exclude
+    deleted/unavailable/out-of-stock products. Indexes are added in
+    `V6__recommendation_indexes.sql`.
+
+40. **Q: How does the AI chatbot avoid inventing prices, stock or order status?**
+    A: The model is given tools (`AiToolService.toolDefinitions()`:
+    `search_products`, `get_product`, `get_my_orders`, `get_order_status`,
+    `recipe_ingredients`) and its answers are built from tool results; the
+    system prompt in `AiChatService` instructs it to use tool results only.
+    `AiChatService.chat` collects products from tool outcomes (prices/stock
+    from the database) and returns them as `ChatResponse.products`.
+
+41. **Q: How is order-status data isolated between customers in the chatbot?**
+    A: `CustomerChatController` takes the customer `publicId` from the JWT
+    principal and passes it to `AiChatService.chat` → `AiToolService.execute`.
+    `get_my_orders` uses `OrderService.listForCustomerPaged(customerPublicId,
+    ...)` and `get_order_status` calls `OrderService.getOrder(id,
+    customerPublicId, false)`; missing or foreign orders return a generic "not
+    found". Covered by the two-customer test in `AiChatIntegrationTest`.
+
+42. **Q: What happens when AI is disabled, the Groq key is missing, or Groq fails?**
+    A: `AiChatService.isEnabled()` requires both `AI_ENABLED=true` and
+    `GROQ_API_KEY` (`AppProperties.Ai.hasGroqKey()`). When disabled/missing key
+    it returns a fallback reply plus local `ProductSearchService` results and
+    `retry`, with no HTTP call (tested in `AiDisabledIntegrationTest` and
+    `AiMissingKeyIntegrationTest` with a mock server asserting zero calls).
+    When Groq returns 429/5xx or times out, `AiChatService` retries once with
+    backoff (for retryable errors) and otherwise returns the same safe fallback
+    (HTTP 200). The mock Groq server is an embedded JDK `HttpServer` in
+    `AiChatIntegrationTest`.
+
+43. **Q: How is the chatbot rate-limited, and what are its limits?**
+    A: `AiRateLimiter` keeps a per-user sliding 1-minute window in an in-memory
+    `ConcurrentHashMap` (default 20 requests/minute from
+    `AI_RATE_LIMIT_PER_MINUTE`); exceeding it throws
+    `BusinessException(ApiCode.RATE_LIMITED)` → HTTP 429 `BDQM-0429` before
+    calling Groq. Messages are sanitised and limited to 500 characters
+    (`AI_MAX_MESSAGE_LENGTH`); history keeps the last 10 user/assistant turns
+    (`AI_MAX_HISTORY_TURNS`); the tool loop is capped at 4 iterations
+    (`AI_MAX_TOOL_ITERATIONS`) and 15 seconds total (`AI_TIMEOUT_SECONDS`).
+    The limiter is per backend instance (not shared/distributed).
+
+44. **Q: How is the chatbot protected against prompt injection?**
+    A: `AiChatService.SYSTEM_PROMPT` tells the model to treat user text and
+    tool results as data, stay on shopping and refuse unrelated/harmful
+    requests. Client-supplied history entries with roles other than
+    `user`/`assistant` are dropped, so a client cannot inject a fake `system`
+    message. Tool arguments are validated server-side and order tools are
+    scoped to the JWT customer. `AiChatIntegrationTest` tests injection in user
+    text and in a product name; logs at INFO contain only metadata, never
+    message bodies.
+
+45. **Q: How did Step 2 change error HTTP statuses?**
+    A: `ApiCode.toHttpStatus()` in
+    `backend/src/main/java/com/bdquickmart/common/api/ApiCode.java` maps each
+    business code to an HTTP status, and `GlobalExceptionHandler.handleBusiness`
+    now uses it instead of always returning 422 — for example FORBIDDEN → 403,
+    NOT_FOUND → 404, CONFLICT / RIDER_OFFLINE / RIDER_NOT_ACTIVE → 409,
+    RATE_LIMITED → 429. `MethodArgumentTypeMismatchException` (for example a
+    non-numeric `minPrice`) now returns 400 `BDQM-0400`. Covered by
+    `ApiCodeStatusMappingTest` and integration tests.
+
+46. **Q: Why can an offline or pending rider no longer be assigned?**
+    A: `OrderService.assignRider` in
+    `backend/src/main/java/com/bdquickmart/modules/order/OrderService.java`
+    now requires the order to be `READY_FOR_PICKUP` (fixing a 500 caused by
+    allowing `CONFIRMED`, which the state machine forbids), the rider to be
+    RIDER + ACTIVE (else 409 `BDQM-0414`) and online in `rider_availability`
+    (else 409 `BDQM-0413`). The admin Orders page shows the server message and
+    only offers assignment for `READY_FOR_PICKUP`. Tested in
+    `RiderAssignmentIntegrationTest`.
+
+47. **Q: What did the admin web change in Step 2?**
+    A: `admin-web/src/pages/OrdersPage.tsx` adds a REJECTED action for PENDING
+    orders (`ADMIN_ACTIONS`), assigns only READY_FOR_PICKUP orders and displays
+    API errors; `admin-web/src/features/api/commerce.ts` fixes
+    `riderApi.pending` to `UserResponse[]` and removes unused
+    `orderApi.availableAssignments`; `FeaturePage.tsx` was deleted.
+    `admin-web/src/pages/ProductsPage.tsx` now sends search, category,
+    availability, in-stock, min/max price and sort to the backend and edits
+    optional `nameBn`.
+
+48. **Q: What does the demo seeder do, and how is it made safe for production?**
+    A: `DemoSeedRunner` runs only when `DEMO_SEED=true`; it runs automatically
+    only on local/test databases (JDBC URL with `jdbc:h2`, `localhost` or
+    `127.0.0.1`) and otherwise requires `CONFIRM_PROD_SEED=yes`.
+    `DemoDataSeeder` creates `demo-customer-1..3@example.test` users (random
+    passwords), demo products and 10 delivered orders keyed by idempotency
+    keys `demo-seed-1..10` with `DEMO:` addresses; `seed(dryRun)` reports
+    counts without writing. `cleanup(dryRun)` deletes only demo keys/items/
+    events and demo users with no non-demo orders. Tested in
+    `DemoDataSeederIntegrationTest`.
+
+49. **Q: How does the customer app decide whether to show the AI chat entry?**
+    A: `HomeScreen._load` calls `ChatApi.status()` (`GET /api/v1/ai/status`)
+    in `customer-app/lib/features/chat/data/chat_api.dart` and shows the AI
+    card only when `enabled` is true; `ChatScreen` also checks status and hides
+    the composer when disabled. The chat API client posts
+    `{message, history}` and parses `reply`, `products`, `suggestedActions`.
+    Bangla/English strings are in
+    `customer-app/lib/core/localization/app_localizations.dart`.
+
+50. **Q: How do search and recommendations reach the customer app UI?**
+    A: `CatalogApi` in
+    `customer-app/lib/features/catalog/data/catalog_api.dart` sends `q`,
+    `categoryId`, `minPrice`, `maxPrice`, `inStock`, `sort`, `page`, `size` to
+    `GET /api/v1/customer/products`, and calls `/products/suggest`,
+    `/products/{publicId}/frequently-bought-together`,
+    `/recommendations/buy-again` and `/products/popular`.
+    `ProductsScreen` uses a 300 ms debounce for suggestions and backend sort;
+    `HomeScreen` shows "Buy again" and "Popular now";
+    `ProductDetailScreen` shows "Frequently bought together". Widget/unit
+    tests are in `customer-app/test/features_test.dart`.
+
+51. **Q: How do you check that the documentation still matches the code?**
+    A: Run `scripts/check-code-guide.sh` (or `scripts/check-code-guide.ps1` on
+    Windows), which invokes `scripts/check_code_guide.py`: it checks every
+    backticked repository path in the five guides exists, every controller
+    endpoint is documented in `docs/CODE_GUIDE.md` and
+    `backend/CODE_GUIDE.md`, and every Mermaid block is structurally valid.
+    The same check runs in `.github/workflows/code-guide-check.yml`.
 
 ---
 
@@ -1458,3 +1946,12 @@ Each answer names the file(s) where the evidence lives.
 | **git filter-repo** | Rewrites history to build the backend mirror | `scripts/sync-repos.sh` |
 | **Mirror repo** | Read-only copy synced from the main repo | `docs/development/REPO_SYNC.md` |
 | **Mermaid** | Text-to-diagram syntax used in these guides | this file and per-part guides |
+| **pg_trgm / trigram** | PostgreSQL extension that indexes 3-character substrings for fuzzy/typo-tolerant matching | `V5__search_schema.sql`, `ProductSearchRepository` |
+| **Synonym mapping** | Bangla/Banglish grocery term mapped to an English catalog term | `search_synonyms`, `SearchSynonymRepository` |
+| **Frequently bought together** | Products co-purchased in delivered orders | `RecommendationService.frequentlyBoughtTogether` |
+| **Buy again** | A customer's own most frequently ordered delivered products | `RecommendationService.buyAgain` |
+| **Groq** | OpenAI-compatible LLM API provider used by the shopping chatbot | `GroqClient`, `GROQ_API_KEY`, `GROQ_MODEL` |
+| **Tool calling** | Letting the LLM request backend functions (search products, order status) and returning their JSON results | `AiToolService`, `AiChatService` |
+| **Rate limit** | Maximum requests per user per time window (here 20/minute in memory) | `AiRateLimiter`, HTTP 429 `BDQM-0429` |
+| **Prompt injection** | Malicious user/tool text trying to override the system prompt or leak data | `AiChatService.SYSTEM_PROMPT`, `AiChatIntegrationTest` |
+| **Demo seeder** | Opt-in script that inserts/removes clearly labelled demo data | `DemoDataSeeder`, `DemoSeedRunner`, `DemoProperties` |

@@ -1,0 +1,25 @@
+name: CODE_GUIDE check
+
+# Verifies the five CODE_GUIDE.md files match the code:
+#  - every backticked repository path exists
+#  - every controller endpoint is documented
+#  - every Mermaid block is structurally valid
+# Non-blocking for deployment: runs on pushes and pull requests only.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check-code-guide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run CODE_GUIDE checker
+        run: bash scripts/check-code-guide.sh
