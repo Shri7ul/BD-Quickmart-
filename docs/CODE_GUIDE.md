@@ -102,7 +102,7 @@ Plain-English reading of the diagram:
 | `customer-app/` → mirror `BD-QuickMart-Customer` | Auto-synced read-only mirror of the customer Flutter app; `CODE_GUIDE.md` appears at its root |
 | `rider-app/` → mirror `BD-QuickMart-Rider` | Auto-synced read-only mirror of the rider Flutter app; `CODE_GUIDE.md` appears at its root |
 | `admin-web/` → mirror `BD-QuickMart-Admin` | Auto-synced read-only mirror of the admin web; `CODE_GUIDE.md` appears at its root |
-| Everything except `customer-app/`, `rider-app/`, `admin-web/` → mirror `BD-Quickmart-Backend` | Auto-synced read-only mirror of backend + docs + scripts; `CODE_GUIDE.md` and `backend/CODE_GUIDE.md` and `docs/CODE_GUIDE.md` appear there |
+| Everything except `customer-app/`, `rider-app/`, `admin-web/` → mirror `BD-Quickmart-Backend` | Auto-synced read-only mirror of backend + docs + scripts, keeping the same folder layout as the main repo; the guides appear as `backend/CODE_GUIDE.md` and `docs/CODE_GUIDE.md` (there is no root `CODE_GUIDE.md` there) |
 | `scripts/sync-repos.sh`, `scripts/sync-repos.ps1` (`-DryRun`) | Manual/CI one-way sync: git subtree split for the three app mirrors and `git filter-repo` for the backend mirror; deterministic commit ids; adds a README banner |
 | `.github/workflows/sync-repos.yml` | Runs the sync automatically on push to `main`; requires repository secret `SYNC_TOKEN` |
 | `docs/development/REPO_SYNC.md` | How the sync works and how to configure `SYNC_TOKEN` |
