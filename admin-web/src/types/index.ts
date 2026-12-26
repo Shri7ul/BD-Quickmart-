@@ -64,6 +64,7 @@ export interface Category {
 export interface Product {
   publicId: string;
   name: string;
+  nameBn: string | null;
   description: string | null;
   sku: string | null;
   categoryId: number | null;
@@ -156,6 +157,16 @@ export interface RiderEligibility {
   phone: string;
   status: AccountStatus;
   online: boolean;
+}
+
+/** Matches backend `modules/user/dto/UserResponse` (no password hash). */
+export interface UserResponse {
+  publicId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  status: AccountStatus;
 }
 
 export interface DashboardSummary {

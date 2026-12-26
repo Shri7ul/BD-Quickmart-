@@ -6,7 +6,13 @@ import { errorMessage, orderApi, riderApi } from '../features/api/commerce';
 import { useAsync } from '../hooks/useAsync';
 import type { Order, OrderStatus } from '../types';
 
-const ADMIN_ACTIONS: OrderStatus[] = ['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'CANCELLED'];
+const ADMIN_ACTIONS: Partial<Record<OrderStatus, OrderStatus[]>> = {
+  PENDING: ['CONFIRMED', 'REJECTED', 'CANCELLED'],
+  CONFIRMED: ['PREPARING', 'CANCELLED'],
+  PREPARING: ['READY_FOR_PICKUP', 'CANCELLED'],
+  READY_FOR_PICKUP: ['CANCELLED'],
+  ASSIGNED: ['CANCELLED'],
+};
 
 /** Order management: search, detail, lifecycle transitions and rider dispatch. */
 export function OrdersPage() {
@@ -140,7 +146,7 @@ export function OrdersPage() {
             <label className="field"><span>Note</span><input value={note}
               onChange={(e) => setNote(e.target.value)} /></label>
             <div className="form-actions field--wide">
-              {ADMIN_ACTIONS.filter((action) => detail.data?.status !== action).map((action) => (
+              {(ADMIN_ACTIONS[detail.data.status] ?? []).map((action) => (
                 <button key={action} className="btn btn--small" disabled={busy}
                   onClick={() => run(() => orderApi.setStatus(selected, action, note || null))}>
                   {action.replace(/_/g, ' ')}
@@ -149,7 +155,7 @@ export function OrdersPage() {
             </div>
           </div>
 
-          {(detail.data.status === 'CONFIRMED' || detail.data.status === 'READY_FOR_PICKUP') && (
+          {detail.data.status === 'READY_FOR_PICKUP' && (
             <div className="form-grid">
               <label className="field"><span>Assign approved rider</span>
                 <select value={riderId} onChange={(e) => setRiderId(e.target.value)}>

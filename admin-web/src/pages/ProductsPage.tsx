@@ -8,6 +8,7 @@ import type { Product } from '../types';
 
 const EMPTY: ProductInput = {
   name: '',
+  nameBn: '',
   description: '',
   sku: '',
   categoryId: null,
@@ -22,6 +23,10 @@ export function ProductsPage() {
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [availableOnly, setAvailableOnly] = useState('');
+  const [inStock, setInStock] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [sort, setSort] = useState('');
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductInput>(EMPTY);
   const [formError, setFormError] = useState<string | null>(null);
@@ -29,11 +34,16 @@ export function ProductsPage() {
   const [showForm, setShowForm] = useState(false);
 
   const categories = useAsync(() => categoryApi.list());
+  // All filtering and sorting is executed by the backend (GET /admin/products).
   const products = useAsync(() => productApi.list({
-    search: search || undefined,
+    q: search.trim() || undefined,
     categoryId: categoryId ? Number(categoryId) : undefined,
     availableOnly: availableOnly === '' ? undefined : availableOnly === 'true',
-  }), [search, categoryId, availableOnly]);
+    inStock: inStock === '' ? undefined : inStock === 'true',
+    minPrice: minPrice === '' ? undefined : Number(minPrice),
+    maxPrice: maxPrice === '' ? undefined : Number(maxPrice),
+    sort: sort === '' ? undefined : (sort as 'relevance' | 'price_asc' | 'price_desc' | 'name_asc' | 'newest'),
+  }), [search, categoryId, availableOnly, inStock, minPrice, maxPrice, sort]);
 
   function openCreate() {
     setEditing(null);
@@ -46,6 +56,7 @@ export function ProductsPage() {
     setEditing(product);
     setForm({
       name: product.name,
+      nameBn: product.nameBn ?? '',
       description: product.description ?? '',
       sku: product.sku ?? '',
       categoryId: product.categoryId,
@@ -71,6 +82,7 @@ export function ProductsPage() {
     const payload: ProductInput = {
       ...form,
       name: form.name.trim(),
+      nameBn: form.nameBn?.trim() || null,
       description: form.description?.trim() || null,
       sku: form.sku?.trim() || null,
       imageUrl: form.imageUrl?.trim() || null,
@@ -135,6 +147,35 @@ export function ProductsPage() {
               <option value="false">Unavailable</option>
             </select>
           </label>
+          <label className="field">
+            <span>Stock</span>
+            <select value={inStock} onChange={(e) => setInStock(e.target.value)}>
+              <option value="">All</option>
+              <option value="true">In stock</option>
+              <option value="false">Out of stock</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Min price (৳)</span>
+            <input type="number" min="0" step="0.01" value={minPrice}
+              onChange={(e) => setMinPrice(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Max price (৳)</span>
+            <input type="number" min="0" step="0.01" value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Sort</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="">Default</option>
+              <option value="relevance">Relevance</option>
+              <option value="price_asc">Price: low to high</option>
+              <option value="price_desc">Price: high to low</option>
+              <option value="name_asc">Name: A to Z</option>
+              <option value="newest">Newest</option>
+            </select>
+          </label>
         </div>
       </section>
 
@@ -147,6 +188,9 @@ export function ProductsPage() {
           <form className="form-grid" onSubmit={submit}>
             <label className="field"><span>Name *</span><input value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+            <label className="field"><span>Bangla name (optional)</span><input value={form.nameBn ?? ''}
+              placeholder="যেমন: মিনিকেট চাল"
+              onChange={(e) => setForm({ ...form, nameBn: e.target.value })} /></label>
             <label className="field"><span>SKU</span><input value={form.sku ?? ''}
               onChange={(e) => setForm({ ...form, sku: e.target.value })} /></label>
             <label className="field field--wide"><span>Description</span><textarea value={form.description ?? ''}
@@ -197,6 +241,7 @@ export function ProductsPage() {
                 <div>
                   <strong>{row.name}</strong>
                   {row.sku && <small className="muted"> · {row.sku}</small>}
+                  {row.nameBn && <div><small className="muted">{row.nameBn}</small></div>}
                 </div>
               ) },
               { key: 'categoryName', header: 'Category', render: (row) => row.categoryName ?? '—' },

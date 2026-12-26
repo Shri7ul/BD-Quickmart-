@@ -14,14 +14,22 @@ import type {
   Order,
   Product,
   RiderEligibility,
+  UserResponse,
 } from '../../types';
 
 const base = '/admin';
 
 export interface ProductQuery {
   search?: string;
+  q?: string;
   categoryId?: number;
   availableOnly?: boolean;
+  minPrice?: number;
+  maxPrice?: number;
+  inStock?: boolean;
+  sort?: 'relevance' | 'price_asc' | 'price_desc' | 'name_asc' | 'newest';
+  page?: number;
+  size?: number;
 }
 
 export const categoryApi = {
@@ -47,6 +55,7 @@ export const productApi = {
 
 export interface ProductInput {
   name: string;
+  nameBn?: string | null;
   description: string | null;
   sku: string | null;
   categoryId: number | null;
@@ -85,14 +94,14 @@ export const orderApi = {
     apiClient.post<Order>(`${base}/orders/${publicId}/status`, { status, note }),
   assign: (publicId: string, riderPublicId: string) =>
     apiClient.post<Order>(`${base}/orders/${publicId}/assign`, { riderPublicId }),
-  availableAssignments: () => apiClient.get<Order[]>(`${base}/orders/assignments/available`),
   dashboard: () => apiClient.get<DashboardSummary>(`${base}/dashboard/summary`),
 };
 
 export const riderApi = {
   all: () => apiClient.get<RiderEligibility[]>(`${base}/riders`),
   eligible: () => apiClient.get<RiderEligibility[]>(`${base}/riders/eligible`),
-  pending: () => apiClient.get<RiderEligibility[]>(`${base}/riders/pending`),
+  /** Backend `GET /admin/riders/pending` returns UserResponse (no online flag). */
+  pending: () => apiClient.get<UserResponse[]>(`${base}/riders/pending`),
   approve: (publicId: string) => apiClient.post<void>(`${base}/riders/${publicId}/approve`),
   reject: (publicId: string) => apiClient.post<void>(`${base}/riders/${publicId}/reject`),
 };
