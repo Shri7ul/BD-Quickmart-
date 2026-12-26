@@ -181,13 +181,13 @@ class CatalogInventoryIntegrationTest extends BaseIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, auth(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(new StockAdjustmentRequest(-1, "mistake"))))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ApiCode.CONFLICT.getCode()));
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .delete("/api/v1/admin/categories/{id}", categoryPublicId)
                         .header(HttpHeaders.AUTHORIZATION, auth(admin)))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isConflict());
     }
 
     @Test
@@ -227,7 +227,7 @@ class CatalogInventoryIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/customer/checkout")
                         .header(HttpHeaders.AUTHORIZATION, auth(customer))
                         .contentType(MediaType.APPLICATION_JSON).content(json(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ApiCode.CONFLICT.getCode()));
     }
 

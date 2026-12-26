@@ -253,7 +253,7 @@ class OrderReorderIntegrationTest extends BaseIntegrationTest {
         String product = setupProduct(admin, "Rice", newSku(), "100.00", 10);
         String order = checkout(owner, "reorder-iso", product, 1);
 
-        JsonNode denied = reorder(other, order, 422);
+        JsonNode denied = reorder(other, order, 403);
         assertEquals(ApiCode.FORBIDDEN.getCode(), denied.get("code").asText());
 
         reorder(owner, "does-not-exist", 404);

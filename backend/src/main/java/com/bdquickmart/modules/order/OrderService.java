@@ -20,6 +20,7 @@ import com.bdquickmart.modules.order.dto.OrderStatusEventResponse;
 import com.bdquickmart.modules.order.dto.ReorderItemResponse;
 import com.bdquickmart.modules.order.dto.ReorderResponse;
 import com.bdquickmart.modules.order.dto.StatusUpdateRequest;
+import com.bdquickmart.modules.rider.RiderAvailabilityEntity;
 import com.bdquickmart.modules.rider.RiderAvailabilityRepository;
 import com.bdquickmart.modules.user.AccountStatus;
 import com.bdquickmart.modules.user.UserEntity;
@@ -319,15 +320,23 @@ public class OrderService {
     @Transactional
     public OrderResponse assignRider(String publicId, AssignRiderRequest request) {
         OrderEntity order = findOrder(publicId);
-        if (order.getStatus() != OrderStatus.READY_FOR_PICKUP && order.getStatus() != OrderStatus.CONFIRMED) {
+        if (order.getStatus() != OrderStatus.READY_FOR_PICKUP) {
             throw new BusinessException(ApiCode.CONFLICT,
-                    "Only confirmed or ready-for-pickup orders can be assigned");
+                    "Only ready-for-pickup orders can be assigned");
         }
         UserEntity rider = userRepository.findByPublicId(request.riderPublicId())
                 .orElseThrow(() -> new ResourceNotFoundException("Rider", "publicId",
                         request.riderPublicId()));
         if (rider.getRole() != UserRole.RIDER || rider.getStatus() != AccountStatus.ACTIVE) {
-            throw new BusinessException(ApiCode.CONFLICT, "Only approved, active riders can be assigned");
+            throw new BusinessException(ApiCode.RIDER_NOT_ACTIVE,
+                    "Only approved, active riders can be assigned");
+        }
+        // Step 2: an offline rider cannot receive a delivery assignment.
+        boolean online = availabilityRepository.findById(rider.getId())
+                .map(RiderAvailabilityEntity::isOnline).orElse(false);
+        if (!online) {
+            throw new BusinessException(ApiCode.RIDER_OFFLINE,
+                    "Rider is offline; the rider must go online before being assigned");
         }
         long activeDeliveries = orderRepository.countByRiderIdAndStatus(rider.getId(), OrderStatus.ASSIGNED)
                 + orderRepository.countByRiderIdAndStatus(rider.getId(), OrderStatus.PICKED_UP)

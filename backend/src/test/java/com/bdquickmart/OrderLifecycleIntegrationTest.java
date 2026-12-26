@@ -150,7 +150,7 @@ class OrderLifecycleIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/customer/checkout")
                         .header(HttpHeaders.AUTHORIZATION, bearer(customer))
                         .contentType(MediaType.APPLICATION_JSON).content(json(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ApiCode.CONFLICT.getCode()));
 
         mockMvc.perform(get("/api/v1/customer/products")
@@ -172,7 +172,7 @@ class OrderLifecycleIntegrationTest extends BaseIntegrationTest {
 
         mockMvc.perform(get("/api/v1/customer/orders/{id}", order)
                         .header(HttpHeaders.AUTHORIZATION, bearer(other)))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -191,6 +191,13 @@ class OrderLifecycleIntegrationTest extends BaseIntegrationTest {
 
         mockMvc.perform(post("/api/v1/admin/riders/{id}/approve", publicId(rider))
                         .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+                .andExpect(status().isOk());
+
+        // Step 2: only an ONLINE approved rider can be assigned.
+        mockMvc.perform(post("/api/v1/rider/availability")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(rider))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"online\":true}"))
                 .andExpect(status().isOk());
 
         transition(admin, order, "CONFIRMED", false);
@@ -238,8 +245,8 @@ class OrderLifecycleIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/admin/orders/{id}/status", order)
                         .header(HttpHeaders.AUTHORIZATION, bearer(admin))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(new StatusUpdateRequest("DELIVERED", null))))
-                .andExpect(status().isUnprocessableEntity());
+                        .content(json(new StatusUpdateRequest("PREPARING", null))))
+                .andExpect(status().isConflict());
     }
 
     @Test

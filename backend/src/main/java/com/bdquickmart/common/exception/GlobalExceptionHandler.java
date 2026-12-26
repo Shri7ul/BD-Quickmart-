@@ -45,7 +45,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleBusiness(
             BusinessException ex, HttpServletRequest request) {
         log.debug("Business rule violation: {}", ex.getMessage());
-        return build(HttpStatus.UNPROCESSABLE_ENTITY, ex.getApiCode(), ex.getMessage(), request);
+        // Step 2 fix: the HTTP status always matches the ApiCode (FORBIDDEN -> 403,
+        // CONFLICT -> 409, NOT_FOUND -> 404, UNPROCESSABLE_ENTITY -> 422, ...).
+        return build(ex.getApiCode().toHttpStatus(), ex.getApiCode(), ex.getMessage(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -68,6 +70,15 @@ public class GlobalExceptionHandler {
                 .collect(Collectors.joining(", "));
         log.debug("Constraint violation on {}: {}", request.getRequestURI(), detail);
         return build(HttpStatus.BAD_REQUEST, ApiCode.VALIDATION_ERROR, detail, request);
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex,
+            HttpServletRequest request) {
+        log.debug("Type mismatch on {}: {}", request.getRequestURI(), ex.getName());
+        return build(HttpStatus.BAD_REQUEST, ApiCode.VALIDATION_ERROR,
+                "Invalid value for parameter '" + ex.getName() + "'", request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
