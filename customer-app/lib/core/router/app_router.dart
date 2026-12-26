@@ -8,6 +8,7 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/state/auth_controller.dart';
 import '../../features/cart/presentation/cart_screen.dart';
 import '../../features/cart/presentation/checkout_screen.dart';
+import '../../features/chat/presentation/chat_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/orders/presentation/reorder_screen.dart';
@@ -31,6 +32,7 @@ class AppRoutes {
   static const String checkout = '/home/checkout';
   static const String orders = '/home/orders';
   static const String profile = '/home/profile';
+  static const String chat = '/home/chat';
 }
 
 /// Builds the router bound to [auth] (Goal 02).
@@ -127,6 +129,10 @@ GoRouter createAppRouter(AuthController auth) {
           GoRoute(
             path: 'profile',
             builder: (_, __) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: 'chat',
+            builder: (_, __) => const ChatScreen(),
           ),
         ],
       ),

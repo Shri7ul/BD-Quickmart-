@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
@@ -24,6 +25,7 @@ class ProductDetailScreen extends StatefulWidget {
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   late final CatalogApi _api;
   ProductModel? _product;
+  List<ProductModel> _fbt = const [];
   String? _error;
   bool _loading = true;
 
@@ -38,9 +40,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     setState(() => _loading = true);
     try {
       final product = await _api.product(widget.publicId);
+      List<ProductModel> fbt = const [];
+      try {
+        fbt = await _api.frequentlyBoughtTogether(widget.publicId);
+      } on Object {
+        fbt = const [];
+      }
       if (!mounted) return;
       setState(() {
         _product = product;
+        _fbt = fbt;
         _error = null;
       });
     } on Object catch (error) {
@@ -54,6 +63,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Widget build(BuildContext context) {
     final cart = context.watch<CartController>();
     final wishlist = context.watch<WishlistController>();
+    final l10n = AppLocalizations.of(context);
     final product = _product;
     final saved = product == null ? false : wishlist.has(product.publicId);
 
@@ -65,7 +75,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               ? Center(child: Text(_error!, style: const TextStyle(color: AppTheme.error)))
               : product == null
                   ? const Center(child: Text('Product not found.'))
-                  : Column(
+                  : SingleChildScrollView(
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         SizedBox(
@@ -101,7 +112,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             style: TextStyle(
                                 color: product.inStock ? AppTheme.success : AppTheme.error,
                                 fontWeight: FontWeight.w700)),
-                        const Spacer(),
+                        const SizedBox(height: 16),
                         ElevatedButton.icon(
                           icon: const Icon(Icons.add_shopping_cart),
                           label: Text(product.inStock
@@ -162,7 +173,82 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             ),
                           ],
                         ),
+                        if (_fbt.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          Text(l10n.frequentlyBoughtTogether,
+                              style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 150,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: _fbt.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (context, index) {
+                                final ProductModel item = _fbt[index];
+                                return SizedBox(
+                                  width: 150,
+                                  child: Card(
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: () => context.go(
+                                          '${AppRoutes.products}/${item.publicId}'),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(10),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(item.name,
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w700)),
+                                            Text(
+                                                '৳${item.effectivePrice.toStringAsFixed(2)}',
+                                                style: const TextStyle(
+                                                    color: AppTheme.primary,
+                                                    fontWeight:
+                                                        FontWeight.w700)),
+                                            const Spacer(),
+                                            SizedBox(
+                                              width: double.infinity,
+                                              child: ElevatedButton(
+                                                onPressed: item.inStock
+                                                    ? () async {
+                                                        await cart.add(item);
+                                                        if (!context.mounted) {
+                                                          return;
+                                                        }
+                                                        ScaffoldMessenger.of(
+                                                                context)
+                                                            .showSnackBar(
+                                                          SnackBar(
+                                                            content: Text(
+                                                                l10n
+                                                                    .chatAddedToCart),
+                                                          ),
+                                                        );
+                                                      }
+                                                    : null,
+                                                child: Text(l10n.addToCart),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                       ],
+                    ),
                     ),
     );
   }

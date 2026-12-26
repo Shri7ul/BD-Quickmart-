@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import '../../../core/widgets/customer_nav.dart';
 import '../../cart/state/cart_controller.dart';
 import '../../catalog/data/catalog_api.dart';
 import '../../catalog/domain/catalog_models.dart';
+import '../../chat/data/chat_api.dart';
 import '../../wishlist/state/wishlist_controller.dart';
 
 /// Customer home: live categories and featured products from the backend.
@@ -21,9 +23,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  late final ApiClient _client;
   late final CatalogApi _api;
   List<CategoryModel> _categories = const [];
   List<ProductModel> _products = const [];
+  List<ProductModel> _buyAgain = const [];
+  List<ProductModel> _popular = const [];
+  bool _aiEnabled = false;
   int? _selectedCategory;
   String _search = '';
   bool _loading = true;
@@ -32,19 +38,43 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _api = CatalogApi(context.read<ApiClient>());
+    _client = context.read<ApiClient>();
+    _api = CatalogApi(_client);
     _load();
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final categories = await _api.categories();
-      final products = await _api.products();
+      final List<CategoryModel> categories = await _api.categories();
+      final List<ProductModel> products = await _api.products();
+      // Recommendations and AI status are best-effort: a failure here never
+      // hides the main catalogue.
+      List<ProductModel> buyAgain = const [];
+      List<ProductModel> popular = const [];
+      bool aiEnabled = false;
+      try {
+        buyAgain = await _api.buyAgain();
+      } on Object {
+        buyAgain = const [];
+      }
+      try {
+        popular = await _api.popular();
+      } on Object {
+        popular = const [];
+      }
+      try {
+        aiEnabled = (await ChatApi(_client).status()).enabled;
+      } on Object {
+        aiEnabled = false;
+      }
       if (!mounted) return;
       setState(() {
         _categories = categories;
         _products = products;
+        _buyAgain = buyAgain;
+        _popular = popular;
+        _aiEnabled = aiEnabled;
         _error = null;
       });
     } on Object catch (error) {
@@ -68,6 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartController>();
+    final l10n = AppLocalizations.of(context);
     final filtered = _filtered;
 
     return AppScaffold(
@@ -98,6 +129,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
+            if (_aiEnabled) ...[
+              const SizedBox(height: AppTheme.spacing * 2),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.smart_toy_outlined,
+                      color: AppTheme.primary),
+                  title: Text(l10n.aiAssistant),
+                  subtitle: Text(l10n.chatHint),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.go(AppRoutes.chat),
+                ),
+              ),
+            ],
             const SizedBox(height: AppTheme.spacing * 3),
             Text('Categories', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AppTheme.spacing),
@@ -124,6 +168,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
             ),
+            if (_buyAgain.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.spacing * 3),
+              Text(l10n.buyAgain, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: AppTheme.spacing),
+              _RecommendationStrip(products: _buyAgain, onChanged: _load),
+            ],
+            if (_popular.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.spacing * 3),
+              Text(l10n.popularNow, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: AppTheme.spacing),
+              _RecommendationStrip(products: _popular, onChanged: _load),
+            ],
             const SizedBox(height: AppTheme.spacing * 3),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -164,6 +220,71 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Horizontal "Buy again" / "Popular now" strip. Tapping a card opens the
+/// product detail; the button adds the product to the local cart.
+class _RecommendationStrip extends StatelessWidget {
+  const _RecommendationStrip({required this.products, required this.onChanged});
+
+  final List<ProductModel> products;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final CartController cart = context.watch<CartController>();
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return SizedBox(
+      height: 150,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: products.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final ProductModel product = products[index];
+          return SizedBox(
+            width: 150,
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () =>
+                    context.go('${AppRoutes.products}/${product.publicId}'),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(product.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text('৳${product.effectivePrice.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                              color: AppTheme.primary,
+                              fontWeight: FontWeight.w700)),
+                      const Spacer(),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: product.inStock
+                              ? () async {
+                                  await cart.add(product);
+                                  onChanged();
+                                }
+                              : null,
+                          child: Text(l10n.addToCart),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
