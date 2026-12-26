@@ -1,5 +1,14 @@
 # BD QuickMart — Android Release APKs (Step 1)
 
+> **Step 2 / v0.2.0 status:** the app versions are bumped to `0.2.0+3` and the
+> release notes are in [`RELEASE_NOTES_v0.2.0.md`](RELEASE_NOTES_v0.2.0.md),
+> but the v0.2.0 APKs could not be built in the Step 2 environment (Flutter
+> SDK unavailable). The files below are the previous `v0.1.0` builds. Follow
+> "Publishing this release" in the release notes to build, verify and attach
+> `BD-QuickMart-Customer-v0.2.0.apk` and `BD-QuickMart-Rider-v0.2.0.apk`, then
+> replace the old files here and regenerate `SHA256SUMS.txt`.
+> Release page: <https://github.com/Shri7ul/BD-Quickmart-/releases/tag/v0.2.0>.
+
 Installable **release-signed** Android APKs for the two BD QuickMart mobile apps.
 Both are built from commit `6e23d22449ceb431f4e0a8073f1825153b8d41b1` on the
 `step1-stabilize` line and point at the live production backend.
@@ -82,14 +91,20 @@ default and the "Change server URL" help text).
 
 ## What is in each app
 
-- **Customer (`customer-app`)**: register/login, catalog with search + category
-  filter, wishlist (heart toggle, Wishlist tab, move to cart), cart, COD
-  checkout, paged order history, reorder preview, order detail/status polling,
-  profile language switch (Bangla/English, persisted).
+- **Customer (`customer-app`)**: register/login, catalog with typo-tolerant
+  search + suggestions, category/price/stock filters and backend sort, wishlist
+  (heart toggle, Wishlist tab, move to cart), local cart, COD checkout, paged
+  order history, reorder preview, order detail/status polling, "Buy again" and
+  "Popular now" home strips, "Frequently bought together" on product detail,
+  AI shopping assistant chat (when enabled on the backend), profile language
+  switch (Bangla/English, persisted). See `customer-app/README.md`.
 - **Rider (`rider-app`)**: register/login, pending-approval screen, dashboard
   with server-restored online/offline state, assigned deliveries, pickup →
-  out-for-delivery → delivered workflow, profile language switch
-  (Bangla/English, persisted).
+  out-for-delivery → delivered workflow, earnings, profile language switch
+  (Bangla/English, persisted). See `rider-app/README.md`.
+
+The v0.2.0 builds add the Step 2 features above on top of the v0.1.0
+features listed in `customer-app/README.md` and `rider-app/README.md`.
 
 ## Notes
 

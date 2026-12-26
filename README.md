@@ -11,6 +11,40 @@ Three client applications, one centralized Java Spring Boot backend.
 | **Admin Web** | React + TypeScript (Vite) | Store operations, inventory, dispatch, analytics |
 | **Backend** | Java 21 + Spring Boot 3.5 | REST API `/api/v1`, WebSocket, JPA/PostgreSQL (Supabase) |
 
+**Release v0.2.0 (Step 2):** smart search + sort, SQL recommendations, Groq AI
+shopping assistant, admin order reject / rider validation, demo data seeder and
+installer APKs. See the
+[GitHub Release v0.2.0](https://github.com/Shri7ul/BD-Quickmart-/releases/tag/v0.2.0)
+and the app READMEs: [`customer-app/README.md`](customer-app/README.md),
+[`rider-app/README.md`](rider-app/README.md),
+[`admin-web/README.md`](admin-web/README.md).
+
+---
+
+## Step 2 features (v0.2.0)
+
+- **Smart search & sort (backend-driven):** `GET /api/v1/customer/products`
+  accepts `q` (typo-tolerant trigram search, Bangla/Banglish synonyms),
+  `categoryId`, `minPrice`, `maxPrice`, `inStock`, `sort` (whitelist:
+  `relevance`, `price_asc`, `price_desc`, `name_asc`, `newest`), `page`, `size`.
+  `GET /api/v1/customer/products/suggest?q=` returns up to 8 suggestions.
+- **Recommendations (SQL only):** frequently bought together
+  (`GET /api/v1/customer/products/{publicId}/frequently-bought-together`),
+  buy again (`GET /api/v1/customer/recommendations/buy-again`) and popular
+  (`GET /api/v1/customer/products/popular`).
+- **Groq AI shopping assistant:** `POST /api/v1/customer/chat` (authenticated
+  customer) with tool calling (product search, product detail, own orders,
+  order status, recipe ingredients), per-user rate limiting and graceful
+  fallback; `GET /api/v1/ai/status` reports `{enabled, provider}`. AI is off
+  unless `AI_ENABLED=true` and `GROQ_API_KEY` is set on the server.
+- **Reliability fixes:** business error codes now map to matching HTTP status
+  codes (403/404/409/422/429); rider assignment rejects offline or inactive
+  riders and only allows `READY_FOR_PICKUP` orders; admin can reject `PENDING`
+  orders.
+- **Demo data:** opt-in `DemoSeedRunner` / `DemoDataSeeder` creates clearly
+  labelled `demo-*@example.test` data and a scoped cleanup; runs automatically
+  only on local/test databases.
+
 ---
 
 ## Architecture
@@ -170,15 +204,15 @@ HTTP cleartext to that host; release builds keep cleartext disabled.
 
 | Check | Command | Expected |
 |---|---|---|
-| Backend tests | `cd backend && mvn -B clean verify` | `Tests run: 44, Failures: 0, Errors: 0` (`9` real-PostgreSQL Testcontainers tests skip when Docker is unavailable) |
+| Backend tests | `cd backend && mvn -B clean verify` | `Tests run: 141, Failures: 0, Errors: 0` (`9` real-PostgreSQL Testcontainers tests skip when Docker is unavailable) |
 | Backend package | `cd backend && mvn -B package` | `BUILD SUCCESS` |
 | Health endpoint | `curl http://localhost:8080/api/v1/health` | `"success": true` |
 | Swagger UI | <http://localhost:8080/swagger-ui.html> | HTTP 200 |
 | OpenAPI document | <http://localhost:8080/v3/api-docs> | HTTP 200, OpenAPI 3.1 |
 | Customer analysis | `cd customer-app && flutter analyze` | `No issues found!` |
-| Customer tests | `cd customer-app && flutter test` | `+14: All tests passed!` |
+| Customer tests | `cd customer-app && flutter test` | `+29` existing tests passed before Step 2; Step 2 added 8 tests in `test/features_test.dart` (run `flutter test` to verify) |
 | Rider analysis | `cd rider-app && flutter analyze` | `No issues found!` |
-| Rider tests | `cd rider-app && flutter test` | `+16: All tests passed!` |
+| Rider tests | `cd rider-app && flutter test` | `+20: All tests passed!` |
 | Admin lint | `cd admin-web && npm run lint` | `0 warnings and 0 errors` |
 | Admin build | `cd admin-web && npm run build` | `✓ built` |
 | Customer debug APK | `cd customer-app && flutter build apk --debug` | `✓ Built build/app/outputs/flutter-apk/app-debug.apk` |
@@ -198,7 +232,14 @@ On a physical device, use the sign-in screen's **Change server URL** dialog to
 point at `http://<PC-LAN-IP>:8080/api/v1` — no rebuild is needed. See
 [docs/development/local-setup.md](docs/development/local-setup.md).
 
-Latest recorded results: [docs/progress.md](docs/progress.md).
+Latest recorded results: [docs/progress.md](docs/progress.md) and
+[docs/development/PROJECT_PROGRESS.md](docs/development/PROJECT_PROGRESS.md).
+
+> **Step 2 verification note:** backend tests, admin-web lint and build were
+> re-run and pass. The Flutter toolchain was not available in the Step 2
+> environment, so the customer-app changes and new widget tests were not
+> analysed/tested and the v0.2.0 APKs were not built there; see the release
+> notes for the exact commands and manual steps.
 
 ---
 

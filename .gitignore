@@ -96,6 +96,7 @@ unlinked_spec.ds
 installers/*
 !installers/README.md
 !installers/SHA256SUMS.txt
+!installers/RELEASE_NOTES_*.md
 
 # Android related
 **/android/**/gradle-wrapper.jar

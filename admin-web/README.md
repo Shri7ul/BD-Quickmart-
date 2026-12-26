@@ -1,115 +1,118 @@
-# React + TypeScript + Vite
+> Mirror of `admin-web` in Shri7ul/BD-Quickmart-. Do not edit here; changes are synced from the main repo.
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+# BD QuickMart — Admin Web
 
-Currently, two official plugins are available:
+React + TypeScript + Vite browser console for BD QuickMart operational staff:
+manage categories and products, inventory and low-stock alerts, orders, rider
+approvals and rider assignment, and view dashboard/analytics numbers.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Main repository (source of truth): <https://github.com/Shri7ul/BD-Quickmart->
+- Installer APKs / releases: <https://github.com/Shri7ul/BD-Quickmart-/releases/tag/v0.2.0>
+- Detailed code guide: [`CODE_GUIDE.md`](CODE_GUIDE.md)
+- Whole-system guide: <https://github.com/Shri7ul/BD-Quickmart-/blob/main/docs/CODE_GUIDE.md>
+- Production deployment: <https://bdquickmart.vercel.app>
 
-## React Compiler
+> **This repository is a read-only mirror.** Edit code only in the main
+> monorepo (`admin-web/`); changes are synced here automatically.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Features
 
-## Expanding the Oxlint configuration
+- Email/password login with role-gated routes (`ADMIN`, `SUPER_ADMIN`,
+  `STORE_MANAGER`, `INVENTORY_OPERATOR`), in-memory access token and
+  single-flight silent refresh.
+- **Products:** create/edit products (including optional Bangla name), search,
+  category filter, availability filter, stock filter, min/max price filter and
+  backend sorting (relevance, price low→high, price high→low, name A→Z,
+  newest).
+- **Categories:** list/create/edit/activate/deactivate.
+- **Inventory:** stock view, stock adjustments, low-stock page.
+- **Orders:** paged order list, status filters, order detail, lifecycle
+  actions per status (PENDING: confirm / **reject** / cancel; CONFIRMED:
+  prepare / cancel; PREPARING: ready for pickup / cancel; READY_FOR_PICKUP and
+  ASSIGNED: cancel), rider assignment only for `READY_FOR_PICKUP` orders, and
+  clear server error messages (for example when the chosen rider is offline or
+  not active).
+- **Riders:** pending rider list with approve/reject actions.
+- **Dashboard / Analytics:** live counts and summaries.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+## Tech stack
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+- React 19, TypeScript ~7.0.2, Vite 8 (`@vitejs/plugin-react`)
+- `react-router-dom` 7 (`createBrowserRouter`)
+- `axios` wrapped by `ApiClient` (envelope unwrapping, single-flight refresh)
+- `oxlint` for linting (`npm run lint`)
+- No test runner is configured; verification is lint + build
+- Hosting: Vercel (`vercel.json`)
+
+## Run locally
+
+```bash
+cd admin-web
+cp .env.example .env
+npm install
+npm run dev        # http://localhost:5173
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+`.env.example` documents the public `VITE_*` variables (no secrets — they are
+baked into the browser bundle):
 
----
+| Variable | Local value |
+|---|---|
+| `VITE_API_BASE_URL` | `http://localhost:8080/api/v1` |
+| `VITE_WS_BASE_URL` | `ws://localhost:8080/ws/tracking` |
+| `VITE_REQUEST_TIMEOUT` | `30000` |
+| `VITE_IS_DEVELOPMENT` | `true` |
 
-# BD QuickMart Admin Web — deployment & security notes
+The backend's `APP_CORS_ALLOWED_ORIGINS` must include the admin origin
+(`http://localhost:5173` locally).
 
-The generic Vite template text above is retained for reference; the notes below
-describe the actual BD QuickMart project.
+### Production build and deployment
 
-## Build and deploy (Vercel)
+```bash
+npm run lint
+npm run build
+```
 
-- **Root Directory** in the Vercel project settings must be `admin-web`
-  (a dashboard setting — it is **not** a `vercel.json` field).
-- `vercel.json` sets the Vite framework, `npm ci` / `npm run build`, `dist`
-  output, SPA rewrite (`/(.*)` → `/index.html`) for `createBrowserRouter`
-  deep links, and a small set of security headers.
-- `VITE_API_BASE_URL`, `VITE_WS_BASE_URL`, `VITE_REQUEST_TIMEOUT`, and
-  `VITE_IS_DEVELOPMENT` are baked into the JS bundle **at build time**. Set
-  them in Vercel → Project → Settings → Environment Variables (Production)
-  **before** building; changing them requires a redeploy. They are public —
-  never put a secret in a `VITE_*` variable. See `.env.example`.
-- Production must use `https://` / `wss://` endpoints.
-- Add the Vercel production origin to the backend's
-  `APP_CORS_ALLOWED_ORIGINS` (see `render.yaml`). `WebConfig` uses
-  `setAllowCredentials(true)` with an explicit origin list, so `*` is invalid.
+The app is deployed on Vercel at <https://bdquickmart.vercel.app> (Root
+Directory setting `admin-web`; SPA rewrites and security headers in
+`vercel.json`). Production values baked at build time:
 
-Verified locally: `npm run lint` (0 warnings/errors), `npm run build`
-(success), and a build with marker `VITE_*` values confirmed the values are
-embedded in the emitted bundle. No deployment has been performed.
+| Setting | Value |
+|---|---|
+| `VITE_API_BASE_URL` | `https://bd-quickmart.onrender.com/api/v1` |
+| `VITE_WS_BASE_URL` | `wss://bd-quickmart.onrender.com/ws/tracking` |
+| `VITE_IS_DEVELOPMENT` | `false` |
 
-## PRODUCTION SECURITY BLOCKER — refresh token in `sessionStorage`
+The older `bd-quickmart-backend.onrender.com` host is a suspended service and
+must not be used. Changing `VITE_*` values requires a Vercel redeploy.
 
-**This design is XSS-exposed. It is not secure, and this document does not
-claim otherwise.**
+## Project layout
 
-`src/features/auth/session.ts` stores the refresh token in `sessionStorage`
-(key `bdqm.refreshToken`); the access token is held in memory in `ApiClient`.
-Both are readable by any script running on the page. Any successful XSS — in
-first-party code, a dependency, injected analytics, or a browser extension —
-can read the refresh token and replay it to obtain fresh access tokens for the
-full lifetime of that token family. `sessionStorage` is **not** HttpOnly and
-provides no protection against script access; it only limits persistence to
-the tab's lifetime. The `Strict-Transport-Security`/`X-Content-Type-Options`
-headers in `vercel.json` reduce some attack surface but do **not** mitigate
-this. A Content-Security-Policy is not configured (see below).
+```
+src/
+├── main.tsx, App.tsx, index.css
+├── app/                      router + route guards
+├── components/               AdminLayout, DataTable, StatCard, StatusBadge
+├── features/
+│   ├── api/commerce.ts       typed API modules (category, product, inventory, order, rider)
+│   └── auth/                 AuthProvider, LoginPage, guards, roles, session
+├── hooks/useAsync.ts
+├── lib/api/client.ts, lib/config/env.ts
+├── pages/                    Dashboard, Products, Categories, Inventory, LowStock,
+│                             Orders, Riders, Analytics
+└── types/index.ts
+```
 
-**Why it was not "fixed" here:** moving to a Secure/HttpOnly/SameSite cookie
-requires changing the backend authentication contract — token issuance and
-rotation would move from JSON response bodies to `Set-Cookie`, `/auth/refresh`
-would become cookie-driven, CSRF protection would be required, and all three
-clients (admin web, customer app, rider app) plus the refresh-token rotation
-and revocation semantics would change. That would break the existing
-authentication contract. It is therefore explicitly **not** implemented here.
+## Security notes and known gaps
 
-**Status:** an open production security blocker, not an accepted-and-closed
-risk. Before exposing real users, either:
-
-1. Implement the HttpOnly-cookie migration as a dedicated, separately approved
-   change across backend + all clients (with CSRF protection and a rotation/
-   revocation redesign), or
-2. Have the team explicitly record this as an **accepted risk** with a named
-   owner, compensating controls (strict CSP, dependency auditing, no
-   third-party scripts, short refresh lifetimes), and a remediation date.
-
-Until one of those happens, do not describe the admin web authentication as
-secure. See `docs/development/DEPLOYMENT.md` for the full risk register.
-
-## Other known gaps (verified by inspection, not fixed here)
-
-- **No rider-approval UI.** The `/riders` route is a role-gated placeholder
-  `FeaturePage` ("Goal 07"); there are **no** approval/rejection API calls in
-  this app. The backend endpoints exist at `/api/v1/admin/riders/*`. The
-  rider approval workflow therefore **cannot** be verified through the admin
-  console until that UI is implemented.
-- **No automated test script.** `package.json` has no `test` script and no
-  test runner dependency; verification today is lint + build only.
-- **No CSP** configured in `vercel.json` (adding one needs a review of inline
-  scripts/styles and `connect-src` for the API origin).
-- **Dev fallback literal in bundle.** `env.ts` keeps
-  `'http://localhost:8080/api/v1'` as a `??` fallback; it is dead code when
-  `VITE_API_BASE_URL` is set, but the string is still present in the built JS
-  bundle. Remove it (or gate it behind `import.meta.env.DEV`) if a strict
-  "no dev URL in production bundle" policy is required.
+- **Refresh token storage is XSS-exposed.** `src/features/auth/session.ts`
+  stores the refresh token in `sessionStorage`; the access token is in memory.
+  Moving to HttpOnly cookies requires a coordinated backend + all-clients auth
+  change and is **not implemented**. See `docs/development/DEPLOYMENT.md` for
+  the risk register.
+- No Content-Security-Policy in `vercel.json`.
 - `VITE_WS_BASE_URL` is declared but no WebSocket client is implemented.
+- No privileged-user provisioning UI (backend endpoint exists).
+- `env.ts` keeps `http://localhost:8080/api/v1` as a dead `??` fallback string
+  in the bundle.
+- No automated test script (lint + build only).
