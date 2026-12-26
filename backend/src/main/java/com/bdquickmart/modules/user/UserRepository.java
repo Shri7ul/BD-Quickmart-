@@ -22,4 +22,6 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     boolean existsByRole(UserRole role);
 
     List<UserEntity> findAllByRoleAndStatus(UserRole role, AccountStatus status);
+
+    List<UserEntity> findAllByEmailStartingWith(String prefix);
 }

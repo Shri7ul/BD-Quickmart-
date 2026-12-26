@@ -11,6 +11,8 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
 
     Optional<OrderEntity> findByIdempotencyKey(String idempotencyKey);
 
+    List<OrderEntity> findByIdempotencyKeyStartingWith(String prefix);
+
     List<OrderEntity> findAllByOrderByCreatedAtDesc();
 
     List<OrderEntity> findByCustomerIdOrderByCreatedAtDesc(Long customerId);

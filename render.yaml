@@ -130,15 +130,39 @@ services:
         value: INFO
       - key: LOG_LEVEL_SQL
         value: INFO
-      # AI/ML is a separate future service. It MUST stay disabled; the
-      # platform is fully functional with it off (acceptance gate).
+      # Step 2 Groq chatbot. The key is set ONLY in the Render dashboard as a
+      # secret (sync: false -> no value in this file). AI_ENABLED defaults to
+      # false; the platform is fully functional with AI off. Set AI_ENABLED to
+      # "true" in the dashboard to enable the chatbot.
       - key: AI_ENABLED
+        value: "false"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_BASE_URL
+        value: https://api.groq.com/openai/v1
+      # Chatbot guard rails (optional overrides; safe defaults in application.yml)
+      - key: AI_MAX_MESSAGE_LENGTH
+        value: "500"
+      - key: AI_MAX_HISTORY_TURNS
+        value: "10"
+      - key: AI_MAX_TOOL_ITERATIONS
+        value: "4"
+      - key: AI_TIMEOUT_SECONDS
+        value: "15"
+      - key: AI_RATE_LIMIT_PER_MINUTE
+        value: "20"
+      # Demo data seeder is off by default and never runs on Render unless
+      # DEMO_SEED=true is set explicitly (a non-local DB additionally needs
+      # CONFIRM_PROD_SEED=yes at run time; neither is set here).
+      - key: DEMO_SEED
         value: "false"
 
       # ---- NOT set here (intentionally) ---------------------------------
       # PORT                      - injected by Render
       # DB_MIGRATION_URL / _USERNAME / _PASSWORD - migration step only
-      # GEMINI_API_KEY / GROQ_API_KEY             - optional, AI service scope
+      # GEMINI_API_KEY                            - legacy placeholder only
       # APP_BOOTSTRAP_ADMIN_*                    - one-off SUPER_ADMIN setup,
       #                                            disable immediately after
       # SERVER_PORT                             - local default only

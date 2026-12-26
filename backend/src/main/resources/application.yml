@@ -109,11 +109,26 @@ app:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,https://bdquickmart.vercel.app}
   ai:
     # Keys are never committed. Supply them through the environment.
-    gemini-api-key: ${GEMINI_API_KEY:}
+    # Step 2: Groq chatbot (OpenAI-compatible chat completions). AI_ENABLED
+    # defaults to false; when false nothing ever calls Groq.
+    enabled: ${AI_ENABLED:false}
     groq-api-key: ${GROQ_API_KEY:}
+    # Model is configurable because Groq deprecates models over time.
+    # Default openai/gpt-oss-120b is a current production model with tool
+    # (function) calling support; override with GROQ_MODEL (e.g.
+    # llama-3.3-70b-versatile). See Groq docs: console.groq.com/docs/models.
+    groq-model: ${GROQ_MODEL:openai/gpt-oss-120b}
+    groq-base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    gemini-api-key: ${GEMINI_API_KEY:}
     chat-model: ${AI_CHAT_MODEL:gemini-2.5-flash}
     embedding-model: ${AI_EMBEDDING_MODEL:text-embedding-004}
-    enabled: ${AI_ENABLED:false}
+    # Chatbot guard rails (all overridable by env; defaults are safe).
+    max-message-length: ${AI_MAX_MESSAGE_LENGTH:500}
+    max-history-turns: ${AI_MAX_HISTORY_TURNS:10}
+    max-tool-iterations: ${AI_MAX_TOOL_ITERATIONS:4}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:15}
+    rate-limit-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:20}
+    retry-backoff-millis: ${AI_RETRY_BACKOFF_MILLIS:400}
   jwt:
     # HS256 signing secret. Supply a Base64-encoded (or raw) value of at least
     # 32 bytes through the environment. No secret is ever committed. When left
@@ -135,6 +150,13 @@ app:
       password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
       full-name: ${APP_BOOTSTRAP_ADMIN_FULL_NAME:}
       phone: ${APP_BOOTSTRAP_ADMIN_PHONE:}
+  # Opt-in demo data seeder/cleanup (off by default; see DemoDataSeeder).
+  # Only local/H2 databases run automatically when DEMO_SEED=true; any other
+  # database additionally requires CONFIRM_PROD_SEED=yes.
+  demo:
+    enabled: ${DEMO_SEED:false}
+    dry-run: ${DEMO_SEED_DRY_RUN:false}
+    cleanup: ${DEMO_SEED_CLEANUP:false}
   # Public base URL advertised in the OpenAPI server list (no secret).
   public-url: ${APP_PUBLIC_URL:http://localhost:8080}
 

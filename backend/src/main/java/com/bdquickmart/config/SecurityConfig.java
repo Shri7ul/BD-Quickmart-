@@ -62,6 +62,7 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/api-docs/**",
+                                "/api/v1/ai/status",
                                 "/ws/**")
                         .permitAll()
                         // Public auth endpoints.
