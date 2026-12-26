@@ -146,6 +146,21 @@ Optional alternative: set `SPRING_FLYWAY_ENABLED=true` together with all three
 `DB_MIGRATION_*` variables so the app migrates at startup — but the
 recommended production sequence is migration step → deploy → health check.
 
+**Step 2 migrations (V5, V6):** `V5__search_schema.sql` enables `pg_trgm`, adds
+nullable `products.name_bn`, trigram GIN indexes, `product_keywords` and
+`search_synonyms`; `V6__recommendation_indexes.sql` adds recommendation
+indexes. Both are additive only. Because the existing database has a Flyway
+history anomaly (only V1 recorded), apply V5/V6 as reviewed SQL in a
+transaction rather than blindly running `flyway:migrate` — exact commands and
+verification queries are in `docs/development/DEPLOYMENT.md`.
+
+**Demo data (local/test only):** set `DEMO_SEED=true` (optionally
+`DEMO_SEED_DRY_RUN=true` to preview counts, `DEMO_SEED_CLEANUP=true` to remove
+only demo rows) in the backend environment. The runner refuses a non-local
+database unless `CONFIRM_PROD_SEED=yes`. Demo users are
+`demo-customer-1..3@example.test` (random passwords), orders use idempotency
+keys `demo-seed-1..10` and `DEMO:` addresses.
+
 ### Step 5 — Configure the runtime environment
 
 Set these in the root `.env` (see
@@ -597,6 +612,17 @@ skipped backend tests are real-PostgreSQL Testcontainers cases that skip
 cleanly when Docker is unavailable; they are **not** reported as passed — run
 them in CI with Docker for genuine PostgreSQL evidence. Admin web has no test
 runner and is verified via lint + production build.
+
+### Step 2 verification results (branch `step2-ai-search`)
+
+| Check | Result |
+|---|---|
+| `mvn -B clean verify` | `BUILD SUCCESS` — `Tests run: 141, Failures: 0, Errors: 0, Skipped: 9` |
+| `admin-web`: `npm run lint` | `Found 0 warnings and 0 errors.` |
+| `admin-web`: `npm run build` | `✓ 108 modules transformed`, build succeeded |
+| `scripts/check-code-guide.sh` | `CODE_GUIDE check OK: 5 guides, 61 controller endpoints documented...` |
+| `customer-app` / `rider-app` Flutter checks | **Not run** in the Step 2 environment (Flutter SDK unavailable); commands above must be run manually |
+| v0.2.0 release APKs | **Not built** in the Step 2 environment; see `installers/RELEASE_NOTES_v0.2.0.md` |
 
 > **Historical baseline (2026-11-12, Goal 02, MySQL era):** the earlier sweep
 > recorded 27 backend / 14 customer / 16 rider tests and debug APKs of ~166 MB.

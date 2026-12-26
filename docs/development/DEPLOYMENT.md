@@ -148,6 +148,79 @@ mvn -B flyway:validate -Dflyway.url="$DB_MIGRATION_URL" -Dflyway.user="$DB_MIGRA
   the Flyway history manually before running `flyway:migrate` again — otherwise
   Flyway will attempt to re-run V2.
 
+### Step 2 — apply V5 and V6 to production (manual, additive only)
+
+Do **not** edit `flyway_schema_history`. No database credentials are available
+in the Step 2 build environment, so this step is manual. Review both files
+first (`backend/src/main/resources/db/migration/V5__search_schema.sql`,
+`V6__recommendation_indexes.sql`) — they only add extension/column/indexes/
+tables and seed a small synonym list with `ON CONFLICT DO NOTHING`.
+
+1. **Read-only inspection** with a DDL/migration connection (psql or Supabase
+   SQL editor):
+
+   ```sql
+   select version, description, success, installed_rank
+   from flyway_schema_history order by installed_rank;
+   select extname from pg_extension where extname = 'pg_trgm';
+   select column_name from information_schema.columns
+    where table_name = 'products' and column_name = 'name_bn';
+   select tablename from pg_tables
+    where tablename in ('product_keywords','search_synonyms');
+   select count(*) from products; -- record baseline row counts
+   select count(*) from orders;
+   ```
+
+2. **Apply in a transaction** using the exact SQL files:
+
+   ```bash
+   psql "$DB_MIGRATION_URL" -v ON_ERROR_STOP=1 --single-transaction \
+     -f backend/src/main/resources/db/migration/V5__search_schema.sql \
+     -f backend/src/main/resources/db/migration/V6__recommendation_indexes.sql
+   ```
+
+   (`CREATE EXTENSION IF NOT EXISTS pg_trgm` requires permission to install the
+   extension; on Supabase it is enabled from the Database → Extensions page or
+   with the migration role. If the role cannot create the extension, enable
+   `pg_trgm` in the Supabase dashboard first and re-run.)
+
+3. **Verify (read-only):**
+
+   ```sql
+   select extname from pg_extension where extname = 'pg_trgm';
+   select indexname from pg_indexes
+    where indexname in ('idx_products_name_trgm','idx_products_name_bn_trgm',
+                        'idx_order_items_product','idx_orders_customer_status',
+                        'idx_orders_delivered_created');
+   select count(*) from search_synonyms; -- small honest seed
+   select count(*) from products;        -- unchanged vs baseline
+   select count(*) from orders;          -- unchanged vs baseline
+   ```
+
+4. **Optional EXPLAIN check** on a local PostgreSQL (never seed production):
+   insert ~10,000 temporary products into a local database, `ANALYZE products`,
+   then `EXPLAIN (ANALYZE, BUFFERS) SELECT ... FROM products WHERE name ILIKE
+   '%ric%'` and confirm a Bitmap Index Scan on `idx_products_name_trgm`; delete
+   only the temporary rows afterwards.
+
+5. Deploy the backend build that includes the Step 2 code (Render auto-deploy
+   from `main`) after V5/V6 are applied.
+
+### Step 2 — Render env for AI and demo data
+
+- Set `AI_ENABLED=true` and `GROQ_API_KEY` (secret, `sync: false` in
+  `render.yaml`) in the Render dashboard. Never put the key value in Git.
+- Optional tuning: `GROQ_MODEL` (default `openai/gpt-oss-120b`),
+  `GROQ_BASE_URL` (default `https://api.groq.com/openai/v1`),
+  `AI_MAX_MESSAGE_LENGTH=500`, `AI_MAX_HISTORY_TURNS=10`,
+  `AI_MAX_TOOL_ITERATIONS=4`, `AI_TIMEOUT_SECONDS=15`,
+  `AI_RATE_LIMIT_PER_MINUTE=20`, `AI_RETRY_BACKOFF_MILLIS=400`.
+- Keep `DEMO_SEED=false` on Render. If demo data is ever wanted on production,
+  preview with `DEMO_SEED=true DEMO_SEED_DRY_RUN=true` first, then run once with
+  `DEMO_SEED=true CONFIRM_PROD_SEED=yes`, and clean up with
+  `DEMO_SEED=true DEMO_SEED_CLEANUP=true CONFIRM_PROD_SEED=yes` (only demo
+  rows are deleted). The seeder runs automatically only on local/test DBs.
+
 ---
 
 ## 3. Render (backend)
@@ -298,6 +371,19 @@ Quick rules:
 - [ ] `/v3/api-docs` and `/swagger-ui.html` reachable; OpenAPI shows the real
       Render URL (`APP_PUBLIC_URL`) instead of `localhost:8080`.
 - [ ] Exactly one `SUPER_ADMIN` exists; `APP_BOOTSTRAP_ADMIN_ENABLED=false`.
+- [ ] Step 2: `GET /api/v1/ai/status` → `{"enabled":true,"provider":"groq"}`
+      (when `AI_ENABLED=true` and the key is set); `/v3/api-docs` contains the
+      new paths (`/api/v1/customer/chat`, `/api/v1/ai/status`,
+      `/api/v1/customer/products/suggest`,
+      `/api/v1/customer/products/{publicId}/frequently-bought-together`,
+      `/api/v1/customer/recommendations/buy-again`,
+      `/api/v1/customer/products/popular`).
+- [ ] Step 2: unauthenticated `POST /api/v1/customer/chat` returns 401; do not
+      call chat with a real user token from scripts — test it from the app.
+- [ ] Step 2: CORS preflight from both `https://bd-quickmart.vercel.app` and
+      `https://bdquickmart.vercel.app` returns 200 with the matching
+      `Access-Control-Allow-Origin` (or confirm which origin is configured in
+      `APP_CORS_ALLOWED_ORIGINS`).
 - [ ] Register `CUSTOMER` and `RIDER` (RIDER starts `PENDING`); login, refresh
       rotation, replay rejection, logout, `/me`.
 - [ ] PENDING rider denied `/api/v1/rider/**`; admin approve/reject works.

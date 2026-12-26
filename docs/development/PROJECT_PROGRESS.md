@@ -1,10 +1,73 @@
 # BD QuickMart — Project Progress
 
-> **Last updated:** 2026-11-21 (Phase 1 commerce implementation + release APKs)
-> **Branch:** `main`
+> **Last updated:** 2026-12-26 (Step 2: smart search + sort, recommendations, Groq AI chatbot, cleanup, CODE_GUIDE maintenance)
+> **Branch:** `step2-ai-search` (merged to `main`; deployment verification pending)
 > **Method:** completion is measured by **verified functionality**, not code
 > volume. Every claim below is backed by an actual command/HTTP result from
 > this run. `BUILT` ≠ `TESTED` ≠ `DEPLOYED`.
+
+## Step 2 — smart search, recommendations, AI chatbot (2026-12-26)
+
+Status: **TESTED locally on backend + admin-web; NOT DEPLOYED/VERIFIED** for
+the new features (V5/V6 not yet applied to production; Render/Vercel deploy
+verification, Flutter analyze/test and v0.2.0 APKs are manual next steps).
+
+- **Backend (`mvn -B clean verify`):** **141 tests, 0 failures, 0 errors,
+  9 skipped** (the 9 are real-PostgreSQL Testcontainers tests, skipped without
+  Docker). New coverage: `ApiCodeStatusMappingTest`,
+  `RiderAssignmentIntegrationTest`, `ProductSearchIntegrationTest`,
+  `RecommendationIntegrationTest`, `V5SearchSchemaSqlTest`,
+  `V6RecommendationIndexesSqlTest`, `DemoDataSeederIntegrationTest`,
+  `AiChatIntegrationTest` (13 cases with an embedded mock Groq HTTP server),
+  `AiDisabledIntegrationTest`, `AiMissingKeyIntegrationTest`.
+- **New backend capabilities:**
+  - `GET /api/v1/customer/products` with `q` (typo-tolerant trigram search,
+    Bangla/Banglish synonyms), `categoryId`, `minPrice`, `maxPrice`, `inStock`,
+    `sort` whitelist, `page`, `size`; `GET /api/v1/customer/products/suggest?q=`
+    (max 8); same filters/sort on `GET /api/v1/admin/products`.
+  - `GET /api/v1/customer/products/{publicId}/frequently-bought-together`,
+    `GET /api/v1/customer/recommendations/buy-again`,
+    `GET /api/v1/customer/products/popular`.
+  - `POST /api/v1/customer/chat` (authenticated CUSTOMER) and
+    `GET /api/v1/ai/status`; Groq tool-calling loop (max 4 iterations / 15 s),
+    5 tools, per-user 20/min in-memory rate limit (HTTP 429 `BDQM-0429`),
+    one retry with backoff, safe fallback reply + local search results, no
+    message bodies in INFO logs. AI off unless `AI_ENABLED=true` and
+    `GROQ_API_KEY` set.
+  - Demo seeder/cleanup with local-DB guard, dry-run and `CONFIRM_PROD_SEED=yes`.
+  - Fixes: `ApiCode.toHttpStatus()` mapping (403/404/409/422/429/503),
+    type-mismatch → 400, rider assignment requires `READY_FOR_PICKUP` and
+    online ACTIVE rider (`BDQM-0413`/`BDQM-0414`).
+- **Migrations:** `V5__search_schema.sql` and `V6__recommendation_indexes.sql`
+  written and SQL-tested; **not yet applied to production** (manual steps in
+  `docs/development/DEPLOYMENT.md`; production Flyway history anomaly untouched).
+- **Admin web:** `npm run lint` 0 warnings/0 errors; `npm run build` success
+  (108 modules). Orders page REJECTED action for PENDING, assignment only for
+  READY_FOR_PICKUP with server error display; Products page backend filters
+  and sort + optional `nameBn`; `FeaturePage.tsx` deleted; `riderApi.pending`
+  typed `UserResponse[]`; unused `orderApi.availableAssignments` removed.
+- **Customer app:** search suggestions with debounce, filters, backend sort,
+  Buy again / Popular / Frequently bought together strips, AI chat screen
+  (product cards, add-to-cart, action chips, Bangla/English strings, hidden
+  when AI disabled, 429/error states), version `0.2.0+3`. **Flutter analyze/
+  test were NOT run** (no Flutter SDK); 8 new tests are in
+  `customer-app/test/features_test.dart`. Rider app version bumped to `0.2.0+3`.
+- **Installers:** v0.2.0 APKs **not built** in this environment (no Flutter);
+  `installers/RELEASE_NOTES_v0.2.0.md` has the exact build/verify/publish
+  steps; existing v0.1.0 APKs remain in `installers/` until rebuilt.
+- **Docs:** all five `CODE_GUIDE.md` files updated; `scripts/check-code-guide.sh`
+  / `.ps1` + `scripts/check_code_guide.py` + CI workflow added and passing
+  (`5 guides, 61 controller endpoints documented, all backticked paths exist,
+  all Mermaid blocks valid`); `PHONE_E2E_CHECKLIST.md` extended (sections 7–11
+  and "Chatbot prompts to demo to sir"); `DEPLOYMENT.md`,
+  `environment-variables.md`, `local-setup.md`, `PROJECT_KNOWLEDGE.md` updated.
+- **Still manual:** apply V5/V6 to production; verify Render `/api/v1/ai/status`
+  returns `enabled:true, provider:"groq"` and new OpenAPI paths; CORS
+  preflight; run Flutter checks and build/publish v0.2.0 APKs + GitHub Release
+  `v0.2.0`; run `scripts/sync-repos.sh` and update the three mirror READMEs
+  manually; real-phone E2E (nothing marked VERIFIED).
+
+---
 
 ## Phase 1 — full quick-commerce workflow (2026-11-21)
 

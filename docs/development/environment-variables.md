@@ -114,14 +114,33 @@ returns **503** when PostgreSQL is unreachable.
 
 | Variable | Default | Description |
 |---|---|---|
-| `GEMINI_API_KEY` | *(blank)* | Gemini API key. Leave blank to run without it. |
-| `GROQ_API_KEY` | *(blank)* | Groq API key. Leave blank to run without it. |
-| `AI_CHAT_MODEL` | `gemini-2.5-flash` | Chat/recommendation model. |
-| `AI_EMBEDDING_MODEL` | `text-embedding-004` | Embedding model for product search. |
-| `AI_ENABLED` | `false` | Master switch for AI features. |
+| `AI_ENABLED` | `false` | Master switch for the AI chatbot. With `false` no code path calls Groq. |
+| `GROQ_API_KEY` | *(blank)* | Groq API key. Secret — set only in the Render dashboard (`sync: false`); never commit or log. AI is enabled only when `AI_ENABLED=true` **and** this is non-blank. |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq tool-calling chat model. |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible Groq base URL. |
+| `AI_MAX_MESSAGE_LENGTH` | `500` | Maximum user message length (characters). |
+| `AI_MAX_HISTORY_TURNS` | `10` | Maximum history entries kept from the client (last user/assistant turns). |
+| `AI_MAX_TOOL_ITERATIONS` | `4` | Maximum model↔tool loop iterations per request. |
+| `AI_TIMEOUT_SECONDS` | `15` | Total deadline for a chat request including retries. |
+| `AI_RATE_LIMIT_PER_MINUTE` | `20` | Per-user requests per minute (in-memory sliding window). |
+| `AI_RETRY_BACKOFF_MILLIS` | `400` | Backoff before the single retry on Groq 429/5xx/IO errors. |
+| `GEMINI_API_KEY` | *(blank)* | Reserved legacy Gemini key (unused by the Step 2 chatbot). |
+| `AI_CHAT_MODEL` | `gemini-2.5-flash` | Reserved legacy chat model setting (unused by the Step 2 chatbot). |
+| `AI_EMBEDDING_MODEL` | `text-embedding-004` | Reserved legacy embedding model setting. |
 
 With `AI_ENABLED=false` and blank keys, the platform runs fully and no AI
-feature attempts a network call.
+feature attempts a network call. When AI is enabled but the key is missing,
+`GET /api/v1/ai/status` reports `enabled: false` and chat returns the graceful
+fallback reply without calling Groq.
+
+### Demo data seeder (local/test only by default)
+
+| Variable | Default | Description |
+|---|---|---|
+| `DEMO_SEED` | `false` | Run the demo seeder at startup. |
+| `DEMO_SEED_DRY_RUN` | `false` | Report counts only; write nothing. |
+| `DEMO_SEED_CLEANUP` | `false` | Delete only demo rows (users `demo-*@example.test`, orders keyed `demo-seed-*`). |
+| `CONFIRM_PROD_SEED` | *(blank)* | Must be `yes` for the seeder to touch a non-local database (production). Never set it in committed config. |
 
 ### Authentication / JWT (Goal 02)
 

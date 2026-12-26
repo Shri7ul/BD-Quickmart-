@@ -571,3 +571,17 @@ Acceptance criteria:
 - `ACCEPTED`
 
 একটি Goal-এর কাজ শেষ হলেই সেটি ACCEPTED হবে না। Test evidence এবং acceptance criteria verify করতে হবে।
+
+# 6. Step 2 progress note (2026-12-26)
+
+- **Done & tested locally (backend + admin web):** smart product search/sort/
+  filters/suggestions (Goal 04), SQL recommendations (part of Goal 12), Groq AI
+  shopping chatbot with tools/rate limit/fallback (Goal 13 core), error status
+  mapping, rider assignment validation (Goal 07 refinement), admin order
+  reject + product filters, demo data seeder, CODE_GUIDE maintenance + checker.
+- **Prepared but manual:** V5/V6 production migration, Render/Vercel deploy
+  verification, Flutter analyze/test and v0.2.0 APK build/publication
+  (no Flutter SDK in the build environment), real-phone E2E.
+- **Not started:** coupons, reviews, notifications, rider earnings payout, GPS
+  tracking, ML demand forecasting (Goal 10/11), admin analytics forecasting.
+- No item is marked `VERIFIED` until the real-phone checklist passes.
